@@ -1,0 +1,47 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!--
+  MSI install, upgrade and uninstall: close Passyble's running programs first, and on uninstall
+  unregister the Windows passkey provider before the files go.
+
+  Closing: Pass.exe, pass-native-host.exe and passyble-mcp.exe of every user, by name
+  (util:CloseApplication). Release builds harden their process DACL (Core/agent/src/harden.rs),
+  which Restart Manager can't shut down; WiX's deferred custom action ends them as SYSTEM with
+  TerminateProcess, which that DACL allows. It is scheduled right before RemoveExistingProducts,
+  so it runs before an upgrade or uninstall removes the old files (the default place, before
+  InstallFiles, comes after RemoveFiles). Same job as PASS_CLOSE_RUNNING in installer-hooks.nsh.
+
+  Passkey provider: Pass.exe with the passkey setup action "remove" (XML comments can't contain
+  the double dash of the option, see ExeCommand) unregisters the authenticator and the package with
+  external location. It runs as the user (Impersonate), since both registrations are per user, and
+  never fails the uninstall. Not on upgrades (UPGRADINGPRODUCTCODE): the new version keeps the
+  registration. Same job as NSIS_HOOK_PREUNINSTALL in installer-hooks.nsh.
+
+  Referenced from tauri.conf.json (bundle.windows.wix.fragmentPaths / componentRefs); the
+  component only exists so the fragment is linked. File Id "Path" is Tauri's id for Pass.exe. The
+  util namespace makes Tauri's bundler pass WixUtilExtension to candle and light.
+-->
+<Wix xmlns="http://schemas.microsoft.com/wix/2006/wi"
+     xmlns:util="http://schemas.microsoft.com/wix/UtilExtension">
+  <Fragment>
+    <DirectoryRef Id="INSTALLDIR">
+      <Component Id="PassPasskeyCleanup" Guid="6F3E2C1A-5B7D-4E8F-9A21-3C4D5E6F7A8B">
+        <RegistryValue Root="HKCU" Key="Software\Sensyble\Passyble" Name="PasskeyCleanup" Type="integer" Value="1" KeyPath="yes" />
+      </Component>
+    </DirectoryRef>
+
+    <util:CloseApplication Id="PassCloseApp" Target="Pass.exe" RebootPrompt="no" TerminateProcess="1" Timeout="1" />
+    <util:CloseApplication Id="PassCloseNativeHost" Target="pass-native-host.exe" RebootPrompt="no" TerminateProcess="1" Timeout="1" />
+    <util:CloseApplication Id="PassCloseMcp" Target="passyble-mcp.exe" RebootPrompt="no" TerminateProcess="1" Timeout="1" />
+
+    <CustomAction Id="PassRemovePasskeyProvider" FileKey="Path" ExeCommand="--passkey-setup remove"
+                  Execute="deferred" Impersonate="yes" Return="ignore" />
+    <InstallExecuteSequence>
+<?if $(sys.BUILDARCH) = "arm64" ?>
+      <Custom Action="WixCloseApplications_A64" Before="RemoveExistingProducts">VersionNT &gt; 400</Custom>
+<?else ?>
+      <Custom Action="WixCloseApplications" Before="RemoveExistingProducts">VersionNT &gt; 400</Custom>
+<?endif ?>
+      <Custom Action="PassRemovePasskeyProvider" Before="RemoveFiles">REMOVE="ALL" AND NOT UPGRADINGPRODUCTCODE</Custom>
+    </InstallExecuteSequence>
+  </Fragment>
+</Wix>

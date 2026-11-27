@@ -1,0 +1,325 @@
+//! Top-level windows: the foreground window, focusing, showing and hiding without activation,
+//! and the foreground lock.
+
+use std::thread;
+use std::time::Duration;
+
+use windows::core::PWSTR;
+use windows::Win32::Foundation::{CloseHandle, HWND, LPARAM};
+use windows::Win32::System::Threading::{
+    AttachThreadInput, GetCurrentThreadId, OpenProcess, QueryFullProcessImageNameW,
+    PROCESS_NAME_WIN32, PROCESS_QUERY_LIMITED_INFORMATION,
+};
+use windows::Win32::UI::Input::KeyboardAndMouse::SetFocus;
+use windows::Win32::UI::WindowsAndMessaging::{
+    BringWindowToTop, EnumWindows, GetAncestor, GetClassNameW, GetForegroundWindow, GetWindow,
+    GetWindowTextLengthW, GetWindowTextW, GetWindowThreadProcessId, IsIconic, IsWindow,
+    IsWindowVisible, SetForegroundWindow, SetWindowPos, ShowWindow, GA_ROOTOWNER, GW_OWNER,
+    HWND_TOPMOST, SWP_NOACTIVATE, SWP_NOMOVE, SWP_NOSIZE, SW_HIDE, SW_RESTORE, SW_SHOWNOACTIVATE,
+};
+
+use crate::{hwnd, input};
+
+/// A window of another application, as captured for auto-type.
+#[derive(Clone, Debug, Default, PartialEq, Eq)]
+pub struct Foreground {
+    pub hwnd: isize,
+    pub title: String,
+    /// Executable file name, e.g. `putty.exe`.
+    pub exe: String,
+}
+
+/// The window the user is working in, unless it belongs to this process.
+pub fn foreground() -> Option<Foreground> {
+    unsafe {
+        let handle = GetForegroundWindow();
+        if handle.is_invalid() {
+            return None;
+        }
+        let mut pid = 0u32;
+        GetWindowThreadProcessId(handle, Some(&mut pid));
+        if pid == 0 || pid == std::process::id() {
+            return None;
+        }
+        Some(Foreground {
+            hwnd: handle.0 as isize,
+            title: window_title(handle),
+            exe: process_exe_name(pid).unwrap_or_default(),
+        })
+    }
+}
+
+/// The foreground window, whoever owns it.
+pub fn foreground_handle() -> Option<isize> {
+    let handle = unsafe { GetForegroundWindow() };
+    (!handle.is_invalid()).then_some(handle.0 as isize)
+}
+
+fn window_title(handle: HWND) -> String {
+    unsafe {
+        let len = GetWindowTextLengthW(handle).max(0) as usize;
+        let mut buf = vec![0u16; len + 1];
+        let copied = GetWindowTextW(handle, &mut buf).max(0) as usize;
+        String::from_utf16_lossy(&buf[..copied.min(buf.len())])
+    }
+}
+
+/// Whether the window `raw` still exists and belongs to an executable named `exe` (HWNDs are reused
+/// after a window closes) and, with `title`, still shows that title.
+pub fn unchanged(raw: isize, exe: &str, title: Option<&str>) -> bool {
+    unsafe {
+        let handle = hwnd(raw);
+        if !IsWindow(Some(handle)).as_bool() {
+            return false;
+        }
+        let mut pid = 0u32;
+        GetWindowThreadProcessId(handle, Some(&mut pid));
+        if pid == 0 || process_exe_name(pid).unwrap_or_default() != exe {
+            return false;
+        }
+        title.is_none_or(|t| window_title(handle) == t)
+    }
+}
+
+/// Whether `raw` is the foreground window.
+pub fn is_foreground(raw: isize) -> bool {
+    unsafe { GetForegroundWindow() == hwnd(raw) }
+}
+
+/// Whether `raw` is a window (that still exists).
+pub fn is_window(raw: isize) -> bool {
+    unsafe { IsWindow(Some(hwnd(raw))) }.as_bool()
+}
+
+/// The executable file name of process `pid`.
+pub fn process_exe_name(pid: u32) -> Option<String> {
+    unsafe {
+        let process = OpenProcess(PROCESS_QUERY_LIMITED_INFORMATION, false, pid).ok()?;
+        let mut buf = vec![0u16; 1024];
+        let mut size = buf.len() as u32;
+        let result = QueryFullProcessImageNameW(
+            process,
+            PROCESS_NAME_WIN32,
+            PWSTR(buf.as_mut_ptr()),
+            &mut size,
+        );
+        let _ = CloseHandle(process);
+        result.ok()?;
+        let path = String::from_utf16_lossy(&buf[..size as usize]);
+        std::path::Path::new(&path)
+            .file_name()
+            .map(|n| n.to_string_lossy().into_owned())
+    }
+}
+
+/// Brings `raw` back to the foreground and confirms it really is there, so a secret is never typed
+/// into some other window. The caller must be allowed to move the foreground (it just received a
+/// hotkey or owns the current foreground window).
+pub fn focus(raw: isize) -> bool {
+    unsafe {
+        let handle = hwnd(raw);
+        if !IsWindow(Some(handle)).as_bool() {
+            return false;
+        }
+        if IsIconic(handle).as_bool() {
+            let _ = ShowWindow(handle, SW_RESTORE);
+        }
+        for _ in 0..20 {
+            if GetForegroundWindow() == handle {
+                // Give the target a moment to restore its own keyboard focus.
+                thread::sleep(Duration::from_millis(60));
+                return GetForegroundWindow() == handle;
+            }
+            let _ = SetForegroundWindow(handle);
+            thread::sleep(Duration::from_millis(50));
+        }
+        false
+    }
+}
+
+/// The foreground window's root owner (or the foreground window itself) and its process ID, if it
+/// is visible and isn't a window of this process.
+pub fn foreground_root() -> Option<(isize, u32)> {
+    let root = unsafe {
+        let foreground = GetForegroundWindow();
+        if foreground.is_invalid() {
+            return None;
+        }
+        let root = GetAncestor(foreground, GA_ROOTOWNER);
+        if root.is_invalid() {
+            foreground
+        } else {
+            root
+        }
+    };
+    if !unsafe { IsWindowVisible(root) }.as_bool() || own_window(root.0 as isize) {
+        return None;
+    }
+    let mut pid = 0u32;
+    unsafe { GetWindowThreadProcessId(root, Some(&mut pid)) };
+    Some((root.0 as isize, pid))
+}
+
+/// Shows a window without taking keyboard focus from the app the user types in, topmost.
+pub fn show_without_activation(raw: isize) {
+    unsafe {
+        let handle = hwnd(raw);
+        let _ = ShowWindow(handle, SW_SHOWNOACTIVATE);
+        let _ = SetWindowPos(
+            handle,
+            Some(HWND_TOPMOST),
+            0,
+            0,
+            0,
+            0,
+            SWP_NOMOVE | SWP_NOSIZE | SWP_NOACTIVATE,
+        );
+    }
+}
+
+/// Hides a window (`ShowWindow(SW_HIDE)`).
+pub fn hide(raw: isize) {
+    unsafe {
+        let _ = ShowWindow(hwnd(raw), SW_HIDE);
+    }
+}
+
+/// Whether `raw` is a window of this process: the owner of a Hello prompt may also be a window of
+/// another app (the passkey provider gets one from Windows), which Passyble doesn't move.
+pub fn own_window(raw: isize) -> bool {
+    let handle = hwnd(raw);
+    let mut pid = 0u32;
+    unsafe {
+        if !IsWindow(Some(handle)).as_bool() {
+            return false;
+        }
+        GetWindowThreadProcessId(handle, Some(&mut pid));
+    }
+    pid == std::process::id()
+}
+
+/// Moves `target` (one of our windows or Windows' Hello dialog) to the foreground, also from a
+/// background process that the foreground lock would refuse. Tries `SetForegroundWindow`, then
+/// attached input threads, then an empty input event, and with `hard` an ALT tap. `true` once
+/// `target` is the foreground window.
+pub fn force_foreground(target: isize, hard: bool) -> bool {
+    let target = hwnd(target);
+    unsafe {
+        if !IsWindow(Some(target)).as_bool() {
+            return false;
+        }
+        if GetForegroundWindow() == target {
+            return true;
+        }
+        if IsIconic(target).as_bool() {
+            let _ = ShowWindow(target, SW_RESTORE);
+        }
+        let in_front = || {
+            thread::sleep(Duration::from_millis(20));
+            GetForegroundWindow() == target
+        };
+        let _ = SetForegroundWindow(target);
+        if in_front() {
+            return true;
+        }
+        let me = GetCurrentThreadId();
+        let foreground_thread = GetWindowThreadProcessId(GetForegroundWindow(), None);
+        let attached = foreground_thread != 0
+            && foreground_thread != me
+            && AttachThreadInput(me, foreground_thread, true).as_bool();
+        let _ = BringWindowToTop(target);
+        let _ = SetForegroundWindow(target);
+        if GetWindowThreadProcessId(target, None) == me {
+            let _ = SetFocus(Some(target));
+        }
+        if attached {
+            let _ = AttachThreadInput(me, foreground_thread, false);
+        }
+        if in_front() {
+            return true;
+        }
+        input::nudge();
+        let _ = SetForegroundWindow(target);
+        if in_front() {
+            return true;
+        }
+        if hard {
+            input::alt_tap();
+            let _ = SetForegroundWindow(target);
+            return in_front();
+        }
+        false
+    }
+}
+
+/// A top-level window of a given class (see [`of_class`]).
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct ClassWindow {
+    pub hwnd: isize,
+    pub class: String,
+    /// Executable file name of its process.
+    pub exe: String,
+    /// Its owner window, 0 for none.
+    pub owner: isize,
+    pub visible: bool,
+}
+
+/// The top-level windows whose class is `class` (for example Windows Hello's dialog).
+pub fn of_class(class: &str) -> Vec<ClassWindow> {
+    unsafe extern "system" fn collect(handle: HWND, out: LPARAM) -> windows_core::BOOL {
+        let out = unsafe { &mut *(out.0 as *mut Vec<HWND>) };
+        out.push(handle);
+        true.into()
+    }
+    let mut all: Vec<HWND> = Vec::new();
+    unsafe {
+        let _ = EnumWindows(Some(collect), LPARAM(&mut all as *mut Vec<HWND> as isize));
+    }
+    all.into_iter()
+        .filter_map(|handle| {
+            let mut name = [0u16; 64];
+            let len = unsafe { GetClassNameW(handle, &mut name) }.max(0) as usize;
+            let name = String::from_utf16_lossy(&name[..len.min(name.len())]);
+            if name != class {
+                return None;
+            }
+            let mut pid = 0u32;
+            unsafe { GetWindowThreadProcessId(handle, Some(&mut pid)) };
+            Some(ClassWindow {
+                hwnd: handle.0 as isize,
+                class: name,
+                exe: process_exe_name(pid).unwrap_or_default(),
+                owner: unsafe { GetWindow(handle, GW_OWNER) }
+                    .map(|o| o.0 as isize)
+                    .unwrap_or(0),
+                visible: unsafe { IsWindowVisible(handle) }.as_bool(),
+            })
+        })
+        .collect()
+}
+
+/// The owner window of `raw`, if it has one.
+pub fn owner(raw: isize) -> Option<isize> {
+    unsafe { GetWindow(hwnd(raw), GW_OWNER) }
+        .ok()
+        .map(|o| o.0 as isize)
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn no_window_is_never_ours_or_unchanged() {
+        assert!(!is_window(0));
+        assert!(!own_window(0));
+        assert!(!unchanged(0, "", None));
+        assert!(!force_foreground(0, false));
+    }
+
+    #[test]
+    fn this_process_has_an_exe_name() {
+        let name = process_exe_name(std::process::id()).unwrap();
+        assert!(name.to_ascii_lowercase().ends_with(".exe"), "{name}");
+    }
+}

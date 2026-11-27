@@ -1,0 +1,3 @@
+# Local builds share the machine with other work: at most 4 compiler jobs.
+[build]
+jobs = 4

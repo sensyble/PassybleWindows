@@ -1,0 +1,1 @@
+Passyble 0.1.0, the first public release. A password manager that fills your logins, 2FA codes and passkeys from one vault locked on your device. Syncs through your own cloud or server, or nowhere. Imports from your browser and other password managers.

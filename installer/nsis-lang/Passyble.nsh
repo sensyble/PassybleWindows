@@ -1,0 +1,66 @@
+; Passyble's own installer texts, in the installer's languages (bundle.windows.nsis.languages in
+; tauri.conf.json). Included by ../installer-hooks.nsh as UTF-8.
+;
+; Language IDs are numbers, not ${LANG_ENGLISH} and so on: Tauri's template includes the hooks
+; file before MUI_LANGUAGE defines LANG_*, and an undefined one files the text under the wrong
+; language. NSIS accepts a LangString for a language loaded later; English stays the first
+; language, which the installer falls back to.
+;
+; A new installer language: add it to bundle.windows.nsis.languages, add a define with its ID
+; (the "Language ID" line of NSIS's "Contrib\Language files\<Language>.nlf") and its texts here.
+
+!define PASS_LANG_ENGLISH 1033
+!define PASS_LANG_SPANISH 1034
+!define PASS_LANG_FRENCH 1036
+!define PASS_LANG_GERMAN 1031
+!define PASS_LANG_SIMPCHINESE 2052
+!define PASS_LANG_JAPANESE 1041
+!define PASS_LANG_KOREAN 1042
+!define PASS_LANG_HINDI 1081
+!define PASS_LANG_INDONESIAN 1057
+
+; The browser helper (pass-native-host.exe), as passStillRunning and the install log name it.
+LangString passBrowserConnection ${PASS_LANG_ENGLISH} "Passyble browser connection"
+LangString passBrowserConnection ${PASS_LANG_SPANISH} "Passyble (conexión con el navegador)"
+LangString passBrowserConnection ${PASS_LANG_FRENCH} "Passyble (connexion au navigateur)"
+LangString passBrowserConnection ${PASS_LANG_GERMAN} "Passyble-Browserverbindung"
+LangString passBrowserConnection ${PASS_LANG_SIMPCHINESE} "Passyble 浏览器连接"
+LangString passBrowserConnection ${PASS_LANG_JAPANESE} "Passyble ブラウザー接続"
+LangString passBrowserConnection ${PASS_LANG_KOREAN} "Passyble 브라우저 연결"
+LangString passBrowserConnection ${PASS_LANG_HINDI} "Passyble ब्राउज़र कनेक्शन"
+LangString passBrowserConnection ${PASS_LANG_INDONESIAN} "Koneksi browser Passyble"
+
+; The same for an install under an earlier product name; $R5 holds that name ("SenPass", "Pass").
+LangString passOldBrowserConnection ${PASS_LANG_ENGLISH} "$R5 browser connection"
+LangString passOldBrowserConnection ${PASS_LANG_SPANISH} "$R5 (conexión con el navegador)"
+LangString passOldBrowserConnection ${PASS_LANG_FRENCH} "$R5 (connexion au navigateur)"
+LangString passOldBrowserConnection ${PASS_LANG_GERMAN} "$R5-Browserverbindung"
+LangString passOldBrowserConnection ${PASS_LANG_SIMPCHINESE} "$R5 浏览器连接"
+LangString passOldBrowserConnection ${PASS_LANG_JAPANESE} "$R5 ブラウザー接続"
+LangString passOldBrowserConnection ${PASS_LANG_KOREAN} "$R5 브라우저 연결"
+LangString passOldBrowserConnection ${PASS_LANG_HINDI} "$R5 ब्राउज़र कनेक्शन"
+LangString passOldBrowserConnection ${PASS_LANG_INDONESIAN} "Koneksi browser $R5"
+
+; The connector for AI tools (passyble-mcp.exe), as passStillRunning and the install log name it.
+LangString passAiConnector ${PASS_LANG_ENGLISH} "Passyble connector for AI tools"
+LangString passAiConnector ${PASS_LANG_SPANISH} "Passyble (conector para herramientas de IA)"
+LangString passAiConnector ${PASS_LANG_FRENCH} "Passyble (connecteur pour les outils d'IA)"
+LangString passAiConnector ${PASS_LANG_GERMAN} "Passyble-Connector für KI-Tools"
+LangString passAiConnector ${PASS_LANG_SIMPCHINESE} "Passyble AI 工具连接器"
+LangString passAiConnector ${PASS_LANG_JAPANESE} "Passyble AI ツール用コネクタ"
+LangString passAiConnector ${PASS_LANG_KOREAN} "Passyble AI 도구 커넥터"
+LangString passAiConnector ${PASS_LANG_HINDI} "Passyble AI टूल कनेक्टर"
+LangString passAiConnector ${PASS_LANG_INDONESIAN} "Konektor Passyble untuk alat AI"
+
+; Interactive installs only, as a last resort: a program could neither be ended nor moved aside
+; (Retry / Cancel). $PassCloseName (installer-hooks.nsh) is Passyble, passBrowserConnection,
+; passAiConnector or the name of an earlier install.
+LangString passStillRunning ${PASS_LANG_ENGLISH} "$PassCloseName is still running and could not be closed. Close it (or end it in Task Manager), then select Retry."
+LangString passStillRunning ${PASS_LANG_SPANISH} "$PassCloseName sigue en ejecución y no se pudo cerrar. Ciérrelo (o finalícelo en el Administrador de tareas) y seleccione Reintentar."
+LangString passStillRunning ${PASS_LANG_FRENCH} "$PassCloseName est toujours en cours d'exécution et n'a pas pu être fermé. Fermez-le (ou arrêtez-le dans le Gestionnaire des tâches), puis sélectionnez Réessayer."
+LangString passStillRunning ${PASS_LANG_GERMAN} "$PassCloseName läuft noch und konnte nicht beendet werden. Beenden Sie es (zum Beispiel im Task-Manager) und wählen Sie dann Wiederholen."
+LangString passStillRunning ${PASS_LANG_SIMPCHINESE} "$PassCloseName 仍在运行，无法关闭。请关闭它（或在任务管理器中结束它），然后选择“重试”。"
+LangString passStillRunning ${PASS_LANG_JAPANESE} "$PassCloseName はまだ実行中で、終了できませんでした。終了してから (またはタスク マネージャーで終了してから)、[再試行] を選択してください。"
+LangString passStillRunning ${PASS_LANG_KOREAN} "$PassCloseName이(가) 아직 실행 중이며 닫을 수 없습니다. 닫은 후(또는 작업 관리자에서 끝낸 후) [다시 시도]를 선택하세요."
+LangString passStillRunning ${PASS_LANG_HINDI} "$PassCloseName अभी भी चल रहा है और बंद नहीं हो सका। इसे बंद करें (या टास्क मैनेजर में समाप्त करें), फिर पुनः प्रयास करें चुनें।"
+LangString passStillRunning ${PASS_LANG_INDONESIAN} "$PassCloseName masih berjalan dan tidak dapat ditutup. Tutup (atau akhiri di Task Manager), lalu pilih Coba Lagi."

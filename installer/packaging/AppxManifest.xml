@@ -1,0 +1,68 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!--
+  Package with external location ("sparse package") that gives Pass.exe the package identity the
+  Windows 11 passkey plugin API (webauthn.dll) requires. It contains only this manifest and the
+  logos; Pass.exe stays in its install folder.
+
+  build-sparse-package.ps1 stages this file with the name, publisher, version and CLSID of the
+  build filled in; the values below are the defaults. Publisher must be the subject of the
+  certificate that signs Passyble.msix; loose registration (Developer Mode) takes any publisher.
+-->
+<Package
+  xmlns="http://schemas.microsoft.com/appx/manifest/foundation/windows10"
+  xmlns:uap="http://schemas.microsoft.com/appx/manifest/uap/windows10"
+  xmlns:uap10="http://schemas.microsoft.com/appx/manifest/uap/windows10/10"
+  xmlns:rescap="http://schemas.microsoft.com/appx/manifest/foundation/windows10/restrictedcapabilities"
+  xmlns:com="http://schemas.microsoft.com/appx/manifest/com/windows10"
+  IgnorableNamespaces="uap uap10 rescap com">
+
+  <Identity
+    Name="Sensyble.Passyble"
+    Publisher="CN=Sensyble"
+    Version="0.1.0.0"
+    ProcessorArchitecture="x64" />
+
+  <Properties>
+    <DisplayName>Passyble</DisplayName>
+    <PublisherDisplayName>Sensyble</PublisherDisplayName>
+    <Logo>Assets\StoreLogo.png</Logo>
+    <uap10:AllowExternalContent>true</uap10:AllowExternalContent>
+  </Properties>
+
+  <Dependencies>
+    <!-- The passkey plugin API ships with 26100.6725 / 26200.6725; older builds just never call us. -->
+    <TargetDeviceFamily Name="Windows.Desktop" MinVersion="10.0.26100.0" MaxVersionTested="10.0.26300.0" />
+  </Dependencies>
+
+  <Resources>
+    <Resource Language="en-us" />
+  </Resources>
+
+  <Capabilities>
+    <rescap:Capability Name="runFullTrust" />
+    <rescap:Capability Name="unvirtualizedResources" />
+  </Capabilities>
+
+  <Applications>
+    <Application Id="Pass" Executable="Pass.exe" uap10:TrustLevel="mediumIL" uap10:RuntimeBehavior="win32App">
+      <!-- AppListEntry="none": the normal installer keeps owning the Start menu entry. -->
+      <uap:VisualElements
+        AppListEntry="none"
+        DisplayName="Passyble"
+        Description="Passyble password manager"
+        BackgroundColor="transparent"
+        Square150x150Logo="Assets\Square150x150Logo.png"
+        Square44x44Logo="Assets\Square44x44Logo.png" />
+      <Extensions>
+        <!-- Out-of-process COM server Windows activates for passkey requests (IPluginAuthenticator). -->
+        <com:Extension Category="windows.comServer">
+          <com:ComServer>
+            <com:ExeServer Executable="Pass.exe" Arguments="--passkey-provider" DisplayName="Passyble passkey provider">
+              <com:Class Id="2ced63f3-59c6-4471-88dd-ee8d8822ad81" DisplayName="Passyble" />
+            </com:ExeServer>
+          </com:ComServer>
+        </com:Extension>
+      </Extensions>
+    </Application>
+  </Applications>
+</Package>

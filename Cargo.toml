@@ -1,0 +1,32 @@
+[workspace]
+resolver = "2"
+members = ["platform"]
+
+[workspace.package]
+version = "0.1.0"
+edition = "2021"
+license = "AGPL-3.0-or-later"
+repository = "https://github.com/sensyble/Passyble-Windows"
+
+[profile.release]
+lto = true
+codegen-units = 1
+strip = true
+
+# Less debug info: smaller target dirs, less RAM and time when linking.
+[profile.dev]
+debug = "line-tables-only"
+
+[profile.dev.package."*"]
+debug = false
+
+# Size-optimised build of the browser extension's WebAssembly (Extension/scripts/build-wasm.mjs).
+[profile.wasm-release]
+inherits = "release"
+opt-level = "z"
+
+# Argon2 with production parameters is too slow unoptimised.
+[profile.dev.package.argon2]
+opt-level = 3
+[profile.dev.package.blake2]
+opt-level = 3
