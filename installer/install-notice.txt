@@ -1,0 +1,49 @@
+PASSYBLE: PRIVACY, NETWORK USE AND CHANGES TO THIS PC
+
+Please read this before you install. The full privacy policy is at
+https://www.passyble.com/privacy/
+
+Your vault
+Your passwords are kept in an encrypted vault file on this PC. Passyble has no
+advertising, usage analytics, tracking or crash reporting. Nothing from your
+vault is sent anywhere unless you set up sync.
+
+What Passyble sends over the internet by itself
+* Update checks. About a minute after it starts and then daily, Passyble
+  downloads the public file that lists the latest version from GitHub
+  (github.com/sensyble), and every few hours it asks account.passyble.com
+  (Sensyble) which versions are still supported. Both requests carry no vault
+  data, no account and no device id; like any web request they show your IP
+  address. To turn both off: Settings, Startup & updates, "Check for updates
+  automatically".
+* Website icons. To show a site's own icon next to a login, Passyble asks that
+  website for its icon, sending only the site's host name. To turn this off:
+  Settings, Display, "Show website icons".
+
+Only when you choose to use them
+Sync with Google Drive, a WebDAV server or Passyble Server; a Passyble
+account; the password breach check (Have I Been Pwned, only a 5-character
+piece of a hash); e-mail alias services; support tickets. Each is described in
+the privacy policy.
+
+What the setup changes on this PC
+* Installs Passyble for your Windows account (or for all users with the MSI),
+  with a Start menu shortcut and an entry in Settings, Apps.
+* If Microsoft Edge WebView2 is missing (Windows 11 includes it), the setup
+  downloads and installs it from Microsoft.
+* Registers the pass+server:// and passyble:// links, and otpauth:// links
+  when no other app handles them, so they open Passyble.
+* When Passyble runs, it registers its browser connector with Chrome, Edge and
+  Firefox so the Passyble browser extension can reach it.
+* "Start with Windows" and "Use Passyble as Windows passkey provider" are off
+  until you turn them on in Settings.
+
+Uninstalling
+Settings, Apps, Passyble, Uninstall removes the program and everything listed
+above. Your vault files are kept; tick "Delete the application data" to also
+remove settings, logs and Windows Hello unlock data.
+
+Licence
+Passyble is free software by Sensyble LLC under the GNU Affero General Public
+License, version 3 or later (AGPL-3.0-or-later). It comes with NO WARRANTY.
+Source code: https://github.com/sensyble
