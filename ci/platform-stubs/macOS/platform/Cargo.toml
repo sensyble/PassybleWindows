@@ -1,0 +1,31 @@
+[package]
+name = "pass-macos"
+description = "Passyble for macOS: Touch ID, Keychain, Secure Enclave, browser connector, auto-type and other macOS system code for the desktop app"
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+publish = false
+build = "build.rs"
+
+# System calls build only for macOS; elsewhere they report `Unsupported`, so the tests run on
+# every OS. On macOS, build.rs compiles swift/PassMacShim.swift.
+
+[dependencies]
+chacha20poly1305 = "0.10"
+rand = "0.8"
+zeroize = "1"
+# RFC 9380 hash_to_curve for the Secure Enclave key.
+p256 = { version = "0.13", default-features = false, features = ["arithmetic", "hash2curve"] }
+sha2 = "0.10"
+serde_json = "1"
+# Only its store traits, no backend: the desktop app's keyring entries live in secrets.rs.
+keyring = { version = "3", default-features = false }
+
+[target.'cfg(target_os = "macos")'.dependencies]
+# OSX_10_15: the data protection Keychain (kSecUseDataProtectionKeychain, keychain.rs).
+security-framework = { version = "3", features = ["OSX_10_15"] }
+libc = "0.2"
+
+[dev-dependencies]
+p256 = { version = "0.13", features = ["ecdh"] }
+tempfile = "3"

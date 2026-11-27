@@ -1,0 +1,41 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!--
+  SignPath artifact configuration for the release workflow (.github/workflows/release.yml). Paste it
+  into the SignPath project (Artifact configurations) once SignPath Foundation has accepted the
+  project; this copy is the reviewed source. The input is the workflow artifact of build.yml:
+    nsis/Passyble_<version>_x64-setup.exe   NSIS setup (per user)
+    msi/Passyble_<version>_x64_en-US.msi     MSI (per machine)
+  "version" comes from the workflow (parameters: version), so a request only signs files of the
+  version the build reported, and only with the product metadata below (SignPath Foundation requires
+  metadata restrictions on every signed file).
+
+  The NSIS setup can't be deep-signed (its payload is compressed inside it), so Pass.exe,
+  pass-native-host.exe and passyble-mcp.exe inside the setup stay unsigned; Tauri patches Pass.exe
+  per bundle type while bundling, so it can't be signed before that either. The MSI is a container
+  SignPath can open: its three programs are signed inside it before the MSI itself.
+
+  Check against the first unsigned build before using it: the MSI's summary information Author
+  (expected "Sensyble", from the bundle publisher) and the paths of the programs inside the MSI.
+-->
+<artifact-configuration xmlns="http://signpath.io/artifact-configuration/v1">
+  <parameters>
+    <parameter name="version" />
+  </parameters>
+  <zip-file>
+    <pe-file path="nsis/Passyble_${version}_x64-setup.exe"
+             product-name="Passyble" product-version="${version}" company-name="Sensyble">
+      <authenticode-sign />
+    </pe-file>
+    <msi-file path="msi/Passyble_${version}_x64_en-US.msi" author="Sensyble">
+      <pe-file-set>
+        <include path="Pass.exe" product-name="Passyble" product-version="${version}" company-name="Sensyble" />
+        <include path="pass-native-host.exe" product-name="Passyble" product-version="${version}" company-name="Sensyble" />
+        <include path="passyble-mcp.exe" product-name="Passyble" product-version="${version}" company-name="Sensyble" />
+        <for-each>
+          <authenticode-sign />
+        </for-each>
+      </pe-file-set>
+      <authenticode-sign />
+    </msi-file>
+  </zip-file>
+</artifact-configuration>

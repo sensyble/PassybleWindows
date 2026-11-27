@@ -90,11 +90,14 @@ points here, and `tauri.bundle.conf.json` (installer builds) runs `before-bundle
 | `installer-hooks.nsh` | NSIS install / uninstall hooks: install folder, move from SenPass / Pass, closing the running app, native host and AI connector, `otpauth:` handler, clean-up |
 | `nsis-lang/` | the NSIS setup's texts: `Passyble.nsh` (the hooks' texts), `German.nsh`, `Hindi.nsh`, `Indonesian.nsh` |
 | `passkey-cleanup.wxs` | MSI fragment: closes the running app, native host and AI connector, and removes the passkey provider on uninstall |
+| `install-notice.txt` | the first page of the NSIS setup and the MSI (`bundle.licenseFile` in Core's `tauri.bundle.conf.json`): what Passyble sends over the network, what the setup changes, uninstalling, the licence. Keep it in step with the privacy policy |
 | `before-bundle.ps1` | `beforeBuildCommand` of installer builds: the native host sidecar, the passkey provider package, the bundled extension |
 | `build-native-host.ps1` | builds `pass-native-host` into `Core/desktop-app/src-tauri/binaries/` |
 | `packaging/` | the passkey provider's sparse package: `AppxManifest.xml`, `build-sparse-package.ps1` (stages `<install>\package\`, signs `Passyble.msix`) |
 
 Releases and signing: [docs/RELEASING.md](docs/RELEASING.md).
+
+CI: `.github/workflows/build.yml` builds the unsigned installers from public sources on every pull request and push to `main`; `release.yml` also has them signed through SignPath. `ci/platform-stubs/` stands in for the macOS and Linux platform crates, which are not public yet.
 
 ## Licence
 

@@ -1,0 +1,112 @@
+# Release build: the installers built by build.yml, then signed through SignPath (code signing for
+# open source by SignPath Foundation; https://www.passyble.com/code-signing/) and, for a tag, put on a
+# draft release of this repository. docs/RELEASING.md, "Automated build and code signing", has the
+# whole procedure.
+#
+# Signing stays off until SignPath has accepted the project and the repository has its settings:
+#   variables  SIGNPATH_SIGNING_ENABLED = true
+#              SIGNPATH_ORGANIZATION_ID, SIGNPATH_PROJECT_SLUG, SIGNPATH_SIGNING_POLICY_SLUG,
+#              SIGNPATH_ARTIFACT_CONFIGURATION_SLUG (the configuration in .github/signpath/)
+#   secret     SIGNPATH_API_TOKEN (a SignPath CI user's token, submitter only)
+# Until then a run builds and uploads the unsigned installers only.
+#
+# Every signing request waits for a person to approve it in SignPath. The updater's minisign
+# signature (the .sig next to the setup) is made by hand afterwards, from the signed setup: the
+# Authenticode signature changes the file, so it must come first.
+#
+# Third-party actions are pinned to full commit SHAs (the tag is in the comment).
+name: Release
+
+on:
+  push:
+    tags: ["v*"]
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  build:
+    name: Build
+    uses: ./.github/workflows/build.yml
+    with:
+      release: true
+    secrets:
+      PASS_GOOGLE_CLIENT_ID: ${{ secrets.PASS_GOOGLE_CLIENT_ID }}
+      PASS_GOOGLE_CLIENT_SECRET: ${{ secrets.PASS_GOOGLE_CLIENT_SECRET }}
+
+  sign:
+    name: Sign (SignPath)
+    needs: build
+    if: vars.SIGNPATH_SIGNING_ENABLED == 'true'
+    runs-on: windows-latest
+    timeout-minutes: 360
+    # Optional: add required reviewers to this environment in the repository settings.
+    environment: release
+    permissions:
+      contents: read
+      actions: read # the SignPath action downloads the artifact of this run
+    defaults:
+      run:
+        shell: pwsh
+    steps:
+      - name: Submit the signing request and wait for approval
+        id: signpath
+        uses: signpath/github-action-submit-signing-request@f6d04783b4569d051e0c80105fe66e82819d0092 # v3.0
+        with:
+          api-token: ${{ secrets.SIGNPATH_API_TOKEN }}
+          organization-id: ${{ vars.SIGNPATH_ORGANIZATION_ID }}
+          project-slug: ${{ vars.SIGNPATH_PROJECT_SLUG }}
+          signing-policy-slug: ${{ vars.SIGNPATH_SIGNING_POLICY_SLUG }}
+          artifact-configuration-slug: ${{ vars.SIGNPATH_ARTIFACT_CONFIGURATION_SLUG }}
+          github-artifact-id: ${{ needs.build.outputs.artifact-id }}
+          parameters: |
+            version: "${{ needs.build.outputs.version }}"
+          wait-for-completion: true
+          # Approval is manual: give the approver up to about 5 hours.
+          wait-for-completion-timeout-in-seconds: 18000
+          output-artifact-directory: signed
+      - name: Check the signatures
+        run: |
+          $files = Get-ChildItem -Recurse -File signed -Include *.exe, *.msi
+          if ($files.Count -ne 2) { throw "Expected the setup and the MSI, got $($files.Count) files" }
+          foreach ($f in $files) {
+            $sig = Get-AuthenticodeSignature $f.FullName
+            if ($sig.Status -ne "Valid") { throw "$($f.Name): signature $($sig.Status)" }
+            Write-Host "$($f.Name): $($sig.SignerCertificate.Subject), timestamp: $($null -ne $sig.TimeStamperCertificate)"
+          }
+          $files | ForEach-Object { "{0}  {1}" -f (Get-FileHash -Algorithm SHA256 $_).Hash.ToLower(), $_.Name } |
+            Set-Content -Encoding ascii signed/SHA256SUMS
+          Get-Content signed/SHA256SUMS
+      - name: Upload the signed installers
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: passyble-windows-${{ needs.build.outputs.version }}-signed
+          path: signed/
+          if-no-files-found: error
+          retention-days: 90
+
+  draft-release:
+    name: Draft release
+    needs: [build, sign]
+    if: github.ref_type == 'tag'
+    runs-on: ubuntu-24.04
+    timeout-minutes: 15
+    permissions:
+      contents: write # creates the draft release and uploads the signed files
+    steps:
+      - name: Download the signed installers
+        uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        with:
+          name: passyble-windows-${{ needs.build.outputs.version }}-signed
+          path: signed
+      - name: Create a draft release
+        env:
+          GH_TOKEN: ${{ github.token }}
+          VERSION: ${{ needs.build.outputs.version }}
+        run: |
+          files=$(find signed -type f \( -name '*.exe' -o -name '*.msi' -o -name SHA256SUMS \) | sort)
+          gh release create "$GITHUB_REF_NAME" --repo "$GITHUB_REPOSITORY" --draft --verify-tag \
+            --title "Passyble $VERSION for Windows" \
+            --notes "Passyble $VERSION for Windows. Signed through SignPath Foundation (https://www.passyble.com/code-signing/). The updater signature (.sig) is added by a maintainer before this draft is published." \
+            $files

@@ -40,7 +40,9 @@ key](#protecting-the-signing-key).
 
 ## Cutting a release
 
-There is no automated pipeline: every step runs on the release PC, by hand. The signing key, its
+The steps below run on the release PC, by hand. The same installers can also be built and signed by GitHub Actions
+(see [Automated build and code signing](#automated-build-and-code-signing)); the updater signature (step 3's `.sig`)
+and publishing stay manual. The signing key, its
 password and (optionally) the code-signing certificate and Google client are set up once, see
 [One-time setup](#one-time-setup).
 
@@ -299,6 +301,48 @@ minisign signature covers the whole installer, which contains `Pass.exe` and
 `pass-native-host.exe`. Without Authenticode, a user who downloads the installer has nothing but the
 HTTPS download from `github.com/sensyble/pass-releases` to tell a genuine installer from a lookalike
 on another site, so link only to that page.
+
+## Automated build and code signing
+
+`.github/workflows/build.yml` builds the NSIS setup and the MSI on a GitHub-hosted Windows runner from public
+sources only: this repository, Passyble-Core, Passyble-Extension and Passyble-Firefox at the full commit SHAs in its
+`env` block, `ci/platform-stubs/` for the macOS and Linux platform crates (see its README), Rust, Node, wasm-bindgen
+and the Tauri CLI at fixed versions, and every `Cargo.lock` with `--locked`. It runs on pull requests and pushes to
+`main` and uploads the unsigned installers as a workflow artifact.
+
+`.github/workflows/release.yml` (a `v<version>` tag, or by hand) runs that build with the Google Drive client
+(repository secrets `PASS_GOOGLE_CLIENT_ID` and `PASS_GOOGLE_CLIENT_SECRET`; without them the app has no Google
+option), then, once signing is turned on, sends the installers to SignPath with
+`signpath/github-action-submit-signing-request`. SignPath Foundation signs open-source projects for free
+(https://signpath.org/terms) with its own certificate (the publisher Windows shows is SignPath Foundation), after a
+person approves each request. The signed files are checked (`Get-AuthenticodeSignature`), uploaded as an artifact and,
+for a tag, attached to a draft release of this repository.
+
+To cut a signed release:
+
+1. Bump the version in Core (step 1 above), push Core, and set `CORE_REF` (and `EXTENSION_REF`, `FIREFOX_REF` when
+   they changed) in `build.yml` to the pushed commits. Commit and push here.
+2. Tag: `git tag v0.2.0 && git push origin v0.2.0`. The tag must equal the app version.
+3. Approve the signing request in SignPath once the build is done (the workflow waits up to about 5 hours).
+4. Download the signed setup from the draft release and make the updater signature from it, on the release PC (the
+   Authenticode signature changes the file, so the `.sig` must be made after it):
+
+   ```powershell
+   $env:TAURI_SIGNING_PRIVATE_KEY = Get-Content "<path to the updater key file>" -Raw
+   $env:TAURI_SIGNING_PRIVATE_KEY_PASSWORD = Read-Host "Key password"
+   npx --yes @tauri-apps/cli@2.11.5 signer sign "Passyble_${version}_x64-setup.exe"
+   ```
+
+   Check it with step 4 above, write `latest.json` (step 5), upload both to the draft release, then publish it.
+
+Turning signing on, once SignPath has accepted the project: create the project, its signing policy (manual approval)
+and the artifact configuration from `.github/signpath/artifact-configuration.xml`, link the GitHub repository as a
+trusted build system, then add the repository variables `SIGNPATH_SIGNING_ENABLED` (`true`),
+`SIGNPATH_ORGANIZATION_ID`, `SIGNPATH_PROJECT_SLUG`, `SIGNPATH_SIGNING_POLICY_SLUG`,
+`SIGNPATH_ARTIFACT_CONFIGURATION_SLUG` and the secret `SIGNPATH_API_TOKEN` (a CI user that may only submit). The
+passkey provider's `Passyble.msix` must be signed by the publisher compiled into `Pass.exe`: to sign it with the
+SignPath Foundation certificate too, set the repository variable `PASSYBLE_PACKAGE_PUBLISHER` to that certificate's
+subject first.
 
 ## Testing an update locally
 

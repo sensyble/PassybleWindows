@@ -1,0 +1,29 @@
+[package]
+name = "pass-linux"
+description = "Passyble for Linux: Secret Service device key, browser connector, autostart, session lock, clipboard and other Linux system code for the desktop app"
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+repository.workspace = true
+publish = false
+
+# Pure logic builds and is tested on every OS; the system calls build only for Linux and report
+# `Unsupported` (or `None` / `false`) elsewhere.
+
+[dependencies]
+chacha20poly1305 = "0.10"
+rand = "0.8"
+zeroize = "1"
+serde_json = "1"
+sha2 = "0.10"
+
+[target.'cfg(target_os = "linux")'.dependencies]
+# secret.rs names the Secret Service store explicitly, so the key never lands in the kernel keyring
+# even when the app enables `linux-native` on the same keyring crate.
+keyring = { version = "3", default-features = false, features = ["sync-secret-service", "crypto-rust"] }
+zbus = { version = "5", default-features = false, features = ["async-io", "blocking-api"] }
+# `wayland-data-control` for KDE and wlroots compositors.
+arboard = { version = "3", features = ["wayland-data-control"] }
+
+[dev-dependencies]
+tempfile = "3"

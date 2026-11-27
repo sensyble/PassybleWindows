@@ -1,0 +1,180 @@
+# Builds the Windows installers (NSIS setup and MSI) from source, unsigned, and uploads them as a
+# workflow artifact. Runs on pull requests and pushes to main, and is called by release.yml, which
+# then has them signed through SignPath (docs/RELEASING.md, "Automated build and code signing").
+#
+# Every input is public and pinned: this repository at the commit being built, and the sibling
+# repositories below at full commit SHAs. The tools are pinned too (Rust, Node, wasm-bindgen, the
+# Tauri CLI), and Cargo builds with the committed Cargo.lock files (--locked).
+#
+# The desktop app in Core needs ../macOS/platform and ../Linux/platform to exist (Cargo reads every
+# path dependency's manifest, even for other targets). Those repositories are not public yet, so
+# the build uses the stand-ins in ci/platform-stubs (see its README); nothing from them is compiled
+# into a Windows binary.
+#
+# Third-party actions are pinned to full commit SHAs (the tag is in the comment).
+name: Build
+
+on:
+  pull_request:
+  push:
+    branches: [main]
+  workflow_dispatch:
+  workflow_call:
+    inputs:
+      release:
+        description: Release build (Google Drive client compiled in, tag checked against the version)
+        type: boolean
+        default: false
+    secrets:
+      PASS_GOOGLE_CLIENT_ID:
+        required: false
+      PASS_GOOGLE_CLIENT_SECRET:
+        required: false
+    outputs:
+      artifact-id:
+        description: Id of the uploaded artifact with the unsigned installers
+        value: ${{ jobs.windows.outputs.artifact-id }}
+      version:
+        description: The app version (Core/desktop-app/src-tauri/Cargo.toml)
+        value: ${{ jobs.windows.outputs.version }}
+
+permissions:
+  contents: read
+
+concurrency:
+  group: build-${{ github.workflow }}-${{ github.ref }}
+  cancel-in-progress: ${{ github.event_name == 'pull_request' }}
+
+env:
+  # The sibling repositories, at full commit SHAs. Bump them together with a release.
+  CORE_REPO: sensyble/PassybleCore
+  CORE_REF: 6f64887ff5159d7bd9b8a3f37d23b2decf8873fb
+  EXTENSION_REPO: sensyble/PassybleExtension
+  EXTENSION_REF: 355188ed9a8466c9f5a643e4038b8720a60ff047
+  FIREFOX_REPO: sensyble/PassybleFirefox
+  FIREFOX_REF: 15f1c26cb9093f68b685571666b8281d3e791fe1
+  # Tools, as the release docs use them.
+  RUST_VERSION: "1.99.0"
+  NODE_VERSION: "26.2.0"
+  WASM_BINDGEN_VERSION: "0.2.129" # must equal the pin in Core/wasm/Cargo.toml
+  TAURI_CLI_VERSION: "2.11.5" # docs/RELEASING.md
+  CARGO_TERM_COLOR: never
+
+jobs:
+  windows:
+    name: Windows installers (unsigned)
+    runs-on: windows-latest
+    timeout-minutes: 150
+    outputs:
+      artifact-id: ${{ steps.upload.outputs.artifact-id }}
+      version: ${{ steps.version.outputs.version }}
+    defaults:
+      run:
+        shell: pwsh
+    steps:
+      - name: Check out Passyble-Windows
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          path: Windows
+          persist-credentials: false
+      - name: Check out Passyble-Core
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          repository: ${{ env.CORE_REPO }}
+          ref: ${{ env.CORE_REF }}
+          path: Core
+          persist-credentials: false
+      - name: Check out Passyble-Extension
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          repository: ${{ env.EXTENSION_REPO }}
+          ref: ${{ env.EXTENSION_REF }}
+          path: Extension
+          persist-credentials: false
+      - name: Check out Passyble-Firefox
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          repository: ${{ env.FIREFOX_REPO }}
+          ref: ${{ env.FIREFOX_REF }}
+          path: Firefox
+          persist-credentials: false
+      - name: Stand-ins for the macOS and Linux platform crates
+        run: |
+          Copy-Item -Recurse Windows/ci/platform-stubs/macOS macOS
+          Copy-Item -Recurse Windows/ci/platform-stubs/Linux Linux
+
+      - name: Rust ${{ env.RUST_VERSION }}
+        run: |
+          rustup toolchain install $env:RUST_VERSION --profile minimal --target x86_64-pc-windows-msvc,wasm32-unknown-unknown
+          rustup default $env:RUST_VERSION
+          rustc -vV
+      - name: Node ${{ env.NODE_VERSION }}
+        uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # v7.1.0
+        with:
+          node-version: ${{ env.NODE_VERSION }}
+      - name: wasm-bindgen ${{ env.WASM_BINDGEN_VERSION }}
+        run: cargo install wasm-bindgen-cli --version $env:WASM_BINDGEN_VERSION --locked
+
+      - name: Version
+        id: version
+        run: |
+          $cargo = Get-Content Core/desktop-app/src-tauri/Cargo.toml -Raw
+          if ($cargo -notmatch '(?m)^version\s*=\s*"([^"]+)"') { throw "no version in Core/desktop-app/src-tauri/Cargo.toml" }
+          $version = $Matches[1]
+          "version=$version" >> $env:GITHUB_OUTPUT
+          Write-Host "Passyble $version"
+          if ("${{ inputs.release }}" -eq "true" -and "${{ github.ref_type }}" -eq "tag" -and "${{ github.ref_name }}" -ne "v$version") {
+            throw "Tag ${{ github.ref_name }} doesn't match the app version $version"
+          }
+      - name: Cargo.lock files are current
+        run: |
+          foreach ($dir in "Windows", "Core", "Core/desktop-app/src-tauri") {
+            Push-Location $dir
+            cargo metadata --locked --format-version 1 | Out-Null
+            if ($LASTEXITCODE -ne 0) { throw "Cargo.lock in $dir is not current" }
+            Pop-Location
+          }
+      - name: Test pass-windows
+        working-directory: Windows
+        run: cargo test --locked
+
+      - name: Browser extension WebAssembly
+        run: node Extension/scripts/build-wasm.mjs --no-install
+      - name: Build Pass.exe and the installers
+        working-directory: Core/desktop-app/src-tauri
+        env:
+          # Google Drive backup: only in release builds, and only when the repository has the
+          # secrets. Without them the app builds and simply has no Google option.
+          PASS_GOOGLE_CLIENT_ID: ${{ inputs.release && secrets.PASS_GOOGLE_CLIENT_ID || '' }}
+          PASS_GOOGLE_CLIENT_SECRET: ${{ inputs.release && secrets.PASS_GOOGLE_CLIENT_SECRET || '' }}
+          # The passkey provider package's publisher (build.rs); empty means the default, CN=Sensyble.
+          PASSYBLE_PACKAGE_PUBLISHER: ${{ vars.PASSYBLE_PACKAGE_PUBLISHER }}
+        run: |
+          npx --yes "@tauri-apps/cli@$env:TAURI_CLI_VERSION" build --ci --config tauri.bundle.conf.json -- --locked
+          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+
+      - name: Collect the installers
+        id: files
+        run: |
+          $version = "${{ steps.version.outputs.version }}"
+          $bundle = "Core/desktop-app/src-tauri/target/release/bundle"
+          $out = New-Item -ItemType Directory -Force unsigned
+          New-Item -ItemType Directory -Force "$out/nsis", "$out/msi" | Out-Null
+          Copy-Item "$bundle/nsis/Passyble_${version}_x64-setup.exe" "$out/nsis/"
+          Copy-Item "$bundle/msi/Passyble_${version}_x64_en-US.msi" "$out/msi/"
+          foreach ($f in Get-ChildItem -Recurse -File $out) {
+            $v = $f.VersionInfo
+            Write-Host ("{0}: {1} {2} ({3}) {4}" -f $f.Name, $v.ProductName, $v.ProductVersion, $v.CompanyName, (Get-FileHash -Algorithm SHA256 $f).Hash)
+          }
+          $exe = Get-Item Core/desktop-app/src-tauri/target/release/Pass.exe
+          Write-Host ("Pass.exe: {0} {1} ({2})" -f $exe.VersionInfo.ProductName, $exe.VersionInfo.ProductVersion, $exe.VersionInfo.CompanyName)
+      - name: Upload the unsigned installers
+        id: upload
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: passyble-windows-${{ steps.version.outputs.version }}-unsigned
+          path: |
+            unsigned/nsis/*.exe
+            unsigned/msi/*.msi
+          if-no-files-found: error
+          retention-days: 30

@@ -1,0 +1,32 @@
+[workspace]
+resolver = "2"
+members = ["platform"]
+
+[workspace.package]
+version = "0.1.0"
+edition = "2021"
+license = "AGPL-3.0-or-later"
+repository = "https://github.com/sensyble/PassybleLinux"
+
+[profile.release]
+lto = true
+codegen-units = 1
+strip = true
+
+# Less debug info: smaller target dirs, faster linking; backtraces keep file and line numbers.
+[profile.dev]
+debug = "line-tables-only"
+
+[profile.dev.package."*"]
+debug = false
+
+# The browser extension's WebAssembly, built for size (the Argon2id module keeps `release`).
+[profile.wasm-release]
+inherits = "release"
+opt-level = "z"
+
+# Argon2 with production parameters is painfully slow unoptimised; keep debug builds usable.
+[profile.dev.package.argon2]
+opt-level = 3
+[profile.dev.package.blake2]
+opt-level = 3
