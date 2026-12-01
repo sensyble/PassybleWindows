@@ -333,7 +333,7 @@ dependencies = [
 
 [[package]]
 name = "pass-windows"
-version = "0.1.0"
+version = "0.1.4"
 dependencies = [
  "arboard",
  "windows",
