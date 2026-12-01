@@ -57,7 +57,7 @@ env:
   RUST_VERSION: "1.99.0"
   NODE_VERSION: "26.2.0"
   WASM_BINDGEN_VERSION: "0.2.129" # must equal the pin in Core/wasm/Cargo.toml
-  TAURI_CLI_VERSION: "2.12.6" # docs/RELEASING.md
+  TAURI_CLI_VERSION: "2.13.0" # docs/RELEASING.md
   CARGO_TERM_COLOR: never
 
 jobs:
