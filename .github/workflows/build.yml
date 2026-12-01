@@ -50,7 +50,7 @@ env:
   CORE_REPO: sensyble/PassybleCore
   # Core's align/2026-12-01 head (tauri 2.13, version 0.1.4). It must be pushed to CORE_REPO
   # before this workflow runs, or the checkout fails.
-  CORE_REF: f019ceab9ed27105350f566b2ff578548a258d24
+  CORE_REF: 0fd46a4c81c1b42922cbd0090f556207ae4c4d96
   EXTENSION_REPO: sensyble/PassybleExtension
   EXTENSION_REF: 355188ed9a8466c9f5a643e4038b8720a60ff047
   FIREFOX_REPO: sensyble/PassybleFirefox
