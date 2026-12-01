@@ -70,7 +70,7 @@ password and (optionally) the code-signing certificate and Google client are set
    $env:PASS_GOOGLE_CLIENT_ID = "..."; $env:PASS_GOOGLE_CLIENT_SECRET = "..."
    # optional code signing: see "Code signing (Authenticode) and SmartScreen"
    cd Core\desktop-app\src-tauri
-   npx --yes @tauri-apps/cli@2.11.5 build --config tauri.bundle.conf.json --config tauri.release.conf.json
+   npx --yes @tauri-apps/cli@2.12.6 build --config tauri.bundle.conf.json --config tauri.release.conf.json
    # with a certificate, add:  --config $env:TEMP\tauri.codesign.conf.json
    ```
 
@@ -224,7 +224,7 @@ The steps:
    password (from Passyble's generator):
 
    ```powershell
-   npx --yes @tauri-apps/cli@2.11.5 signer generate -w "<path to the new key file>" -f   # asks for the password
+   npx --yes @tauri-apps/cli@2.12.6 signer generate -w "<path to the new key file>" -f   # asks for the password
    ```
 
    or `cargo tauri signer generate …` with tauri-cli 2.11.5 or later.
@@ -264,7 +264,7 @@ installed test build embeds:
 $env:TAURI_SIGNING_PRIVATE_KEY = Get-Content "<path to the updater key file>" -Raw
 $env:TAURI_SIGNING_PRIVATE_KEY_PASSWORD = Read-Host "Key password"
 cd Core\desktop-app\src-tauri
-npx --yes @tauri-apps/cli@2.11.5 build --config tauri.bundle.conf.json --config tauri.release.conf.json
+npx --yes @tauri-apps/cli@2.12.6 build --config tauri.bundle.conf.json --config tauri.release.conf.json
 ```
 
 ## Code signing (Authenticode) and SmartScreen
@@ -330,7 +330,7 @@ To cut a signed release:
    ```powershell
    $env:TAURI_SIGNING_PRIVATE_KEY = Get-Content "<path to the updater key file>" -Raw
    $env:TAURI_SIGNING_PRIVATE_KEY_PASSWORD = Read-Host "Key password"
-   npx --yes @tauri-apps/cli@2.11.5 signer sign "Passyble_${version}_x64-setup.exe"
+   npx --yes @tauri-apps/cli@2.12.6 signer sign "Passyble_${version}_x64-setup.exe"
    ```
 
    Check it with step 4 above, write `latest.json` (step 5), upload both to the draft release, then publish it.

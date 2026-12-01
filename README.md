@@ -31,7 +31,7 @@ Test (from this repository's root):
 ```sh
 cargo test                                   # pass-windows
 # The installers (Pass.exe, NSIS setup, MSI) are built from the sibling Core repository:
-cd ../Core/desktop-app/src-tauri && npx --yes @tauri-apps/cli@2.11.5 build --config tauri.bundle.conf.json
+cd ../Core/desktop-app/src-tauri && npx --yes @tauri-apps/cli@2.12.6 build --config tauri.bundle.conf.json
 ```
 
 Releases: [docs/RELEASING.md](docs/RELEASING.md).
