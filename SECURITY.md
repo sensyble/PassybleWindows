@@ -4,7 +4,7 @@ Passyble is a password manager made by Sensyble LLC (Sheridan, Wyoming, USA). We
 who helps keep its users safe, and we take every report seriously.
 
 This repository, [PassybleWindows](https://github.com/sensyble/PassybleWindows), holds the Windows platform code of the desktop app (Windows Hello, DPAPI sealing of local files and the installers). The app itself is built from PassybleCore's `desktop-app/`. The same policy covers every Passyble repository
-and service; it is also published at https://passyble.com/vulnerability-disclosure/.
+and service; it is also published at https://www.passyble.com/vulnerability-disclosure/.
 
 ## Supported versions
 
