@@ -4,6 +4,7 @@ description = "Passyble for Windows: Win32 and WinRT system code (windows, auto-
 version.workspace = true
 edition.workspace = true
 license.workspace = true
+repository.workspace = true
 publish = false
 
 # Only Windows has the system calls; on other platforms the crate is empty.

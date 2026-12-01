@@ -4,6 +4,7 @@ description = "Passyble for macOS: Touch ID, Keychain, Secure Enclave, browser c
 version.workspace = true
 edition.workspace = true
 license.workspace = true
+repository.workspace = true
 publish = false
 build = "build.rs"
 

@@ -54,7 +54,7 @@ env:
   FIREFOX_REPO: sensyble/PassybleFirefox
   FIREFOX_REF: 15f1c26cb9093f68b685571666b8281d3e791fe1
   # Tools, as the release docs use them.
-  RUST_VERSION: "1.99.0"
+  RUST_VERSION: "1.100.1"
   NODE_VERSION: "26.2.0"
   WASM_BINDGEN_VERSION: "0.2.129" # must equal the pin in Core/wasm/Cargo.toml
   TAURI_CLI_VERSION: "2.13.0" # docs/RELEASING.md
