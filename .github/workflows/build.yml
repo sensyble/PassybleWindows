@@ -119,14 +119,18 @@ jobs:
 
       - name: Version
         id: version
+        env:
+          RELEASE: ${{ inputs.release }}
+          REF_TYPE: ${{ github.ref_type }}
+          REF_NAME: ${{ github.ref_name }}
         run: |
           $cargo = Get-Content Core/desktop-app/src-tauri/Cargo.toml -Raw
           if ($cargo -notmatch '(?m)^version\s*=\s*"([^"]+)"') { throw "no version in Core/desktop-app/src-tauri/Cargo.toml" }
           $version = $Matches[1]
           "version=$version" >> $env:GITHUB_OUTPUT
           Write-Host "Passyble $version"
-          if ("${{ inputs.release }}" -eq "true" -and "${{ github.ref_type }}" -eq "tag" -and "${{ github.ref_name }}" -ne "v$version") {
-            throw "Tag ${{ github.ref_name }} doesn't match the app version $version"
+          if ($env:RELEASE -eq "true" -and $env:REF_TYPE -eq "tag" -and $env:REF_NAME -ne "v$version") {
+            throw "Tag $env:REF_NAME doesn't match the app version $version"
           }
       - name: Cargo.lock files are current
         run: |
