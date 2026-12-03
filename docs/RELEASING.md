@@ -9,8 +9,8 @@ Core/desktop-app/README.md):
   deployment. MSI installs don't update themselves: deploy the next version's MSI (see [The
   MSI](#the-msi-it-deployment)).
 
-Releases are built by hand on a Windows PC, from this repository (Passyble-Windows) with Passyble-Core,
-Passyble-macOS, Passyble-Linux and Passyble-Extension checked out next to it, and published on a **public** repository,
+Releases are built by hand on a Windows PC, from this repository (PassybleWindows) with PassybleCore,
+PassybleMacOS, PassybleLinux and PassybleExtension checked out next to it, and published on a **public** repository,
 `sensyble/pass-releases`, which the in-app updater (and anyone downloading the installer) fetches without a
 token; it holds releases only, separate from the source repositories. The installed app asks
 
@@ -49,11 +49,11 @@ password and (optionally) the code-signing certificate and Google client are set
 1. **Bump the version** in `Core/desktop-app/src-tauri/Cargo.toml` (`[workspace.package] version = "0.2.0"`). It is
    the single source of truth: `tauri.conf.json` has no `version`, so Tauri uses the crate's,
    which inherits the workspace one (the installers are `Passyble_0.2.0_x64-setup.exe` and
-   `Passyble_0.2.0_x64_en-US.msi`, Settings → About shows `Passyble 0.2.0`). Run `cargo check -p pass-desktop` there so its `Cargo.lock` follows, and commit in Passyble-Core.
+   `Passyble_0.2.0_x64_en-US.msi`, Settings → About shows `Passyble 0.2.0`). Run `cargo check -p pass-desktop` there so its `Cargo.lock` follows, and commit in PassybleCore.
    Versions must go up (semver): the updater only offers a higher version than the installed one.
 2. **Check the tree**: be on `main` with everything committed and the commit pushed (a release is
    built from a commit on `main` only), and run the tests (`scripts\cargo-low.cmd test` here and in
-   Passyble-Core, `npm test` in Passyble-Extension). Check that `cargo metadata --locked --format-version 1`
+   PassybleCore, `npm test` in PassybleExtension). Check that `cargo metadata --locked --format-version 1`
    succeeds in `Core\desktop-app\src-tauri` (`Cargo.lock` is current; the build uses exactly the locked dependencies) and that
    `plugins.updater.requireSignedVersion` is `true` in `Core/desktop-app/src-tauri/tauri.conf.json`.
    The tag is `v` + the version and is created on `sensyble/pass-releases` by step 6, not in these repositories.
@@ -305,7 +305,7 @@ on another site, so link only to that page.
 ## Automated build and code signing
 
 `.github/workflows/build.yml` builds the NSIS setup and the MSI on a GitHub-hosted Windows runner from public
-sources only: this repository, Passyble-Core, Passyble-Extension and Passyble-Firefox at the full commit SHAs in its
+sources only: this repository, PassybleCore, PassybleExtension and PassybleFirefox at the full commit SHAs in its
 `env` block, `ci/platform-stubs/` for the macOS and Linux platform crates (see its README), Rust, Node, wasm-bindgen
 and the Tauri CLI at fixed versions, and every `Cargo.lock` with `--locked`. It runs on pull requests and pushes to
 `main` and uploads the unsigned installers as a workflow artifact.

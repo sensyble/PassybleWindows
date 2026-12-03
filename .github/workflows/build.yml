@@ -74,26 +74,26 @@ jobs:
       run:
         shell: pwsh
     steps:
-      - name: Check out Passyble-Windows
+      - name: Check out PassybleWindows
         uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           path: Windows
           persist-credentials: false
-      - name: Check out Passyble-Core
+      - name: Check out PassybleCore
         uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           repository: ${{ env.CORE_REPO }}
           ref: ${{ env.CORE_REF }}
           path: Core
           persist-credentials: false
-      - name: Check out Passyble-Extension
+      - name: Check out PassybleExtension
         uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           repository: ${{ env.EXTENSION_REPO }}
           ref: ${{ env.EXTENSION_REF }}
           path: Extension
           persist-credentials: false
-      - name: Check out Passyble-Firefox
+      - name: Check out PassybleFirefox
         uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           repository: ${{ env.FIREFOX_REPO }}

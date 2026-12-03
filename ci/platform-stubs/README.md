@@ -5,7 +5,7 @@ and `pass-linux` (`../../../Linux/platform`) for `cfg(target_os = "macos")` and 
 A Windows build never compiles them, but Cargo still reads the manifest of every path dependency to resolve
 `Cargo.lock`, so those folders must exist.
 
-The Passyble-macOS and Passyble-Linux repositories are not public yet. Until they are, the Windows build
+The PassybleMacOS and PassybleLinux repositories are not public yet. Until they are, the Windows build
 workflows (`.github/workflows/build.yml`) copy these stand-ins into `macOS/` and `Linux/` next to the other
 checkouts:
 

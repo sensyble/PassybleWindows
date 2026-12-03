@@ -6,15 +6,15 @@ is Windows-specific. How to build, test and use the app: [Core/desktop-app/READM
 
 ## Repository
 
-Passyble for Windows: the Win32 and WinRT system code (`platform/`, crate pass-windows), the installer configuration and scripts (`installer/`), and the release steps. The desktop app itself is in Passyble-Core.
+Passyble for Windows: the Win32 and WinRT system code (`platform/`, crate pass-windows), the installer configuration and scripts (`installer/`), and the release steps. The desktop app itself is in PassybleCore.
 
 This is one of the Passyble repositories (Core, Windows, macOS, Linux, iOS, Android, Extension, Firefox, Safari, Server, Website, and the private Accounts and Admin). They are cloned side by side into one folder, each under its own name, so the relative paths between them (`../Core/core`, `../../Extension`, ...) work.
 
 Clone next to this one:
 
-* [Passyble-Core](https://github.com/sensyble/PassybleCore): the desktop app (Core/desktop-app/src-tauri, its own Cargo workspace), the native host and the installer build
-* [Passyble-macOS](https://github.com/sensyble/PassybleMacOS) and [Passyble-Linux](https://github.com/sensyble/PassybleLinux): path dependencies of the desktop app in Core (Cargo loads them on every target)
-* [Passyble-Extension](https://github.com/sensyble/PassybleExtension): staged into the installer (installer/before-bundle.ps1)
+* [PassybleCore](https://github.com/sensyble/PassybleCore): the desktop app (Core/desktop-app/src-tauri, its own Cargo workspace), the native host and the installer build
+* [PassybleMacOS](https://github.com/sensyble/PassybleMacOS) and [PassybleLinux](https://github.com/sensyble/PassybleLinux): path dependencies of the desktop app in Core (Cargo loads them on every target)
+* [PassybleExtension](https://github.com/sensyble/PassybleExtension): staged into the installer (installer/before-bundle.ps1)
 
 ```sh
 # One folder for all Passyble repositories, for example C:\src\Passyble
