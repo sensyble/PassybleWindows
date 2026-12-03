@@ -142,6 +142,8 @@ try {
         throw "The certificate subject ($($cert.Subject)) differs from the package publisher ($publisher): set PASSYBLE_PACKAGE_PUBLISHER to the subject before building Pass.exe."
     }
     $signArgs = @("sign", "/fd", "SHA256", "/sha1", $CertThumbprint)
+    # signtool searches the current user's store unless told to use the machine store.
+    if ($cert.PSParentPath -like "*LocalMachine*") { $signArgs += "/sm" }
     if ($TimestampUrl -and -not $CreateDevCert) { $signArgs += @("/tr", $TimestampUrl, "/td", "SHA256") }
     & $signtool @signArgs $msix
     if ($LASTEXITCODE -ne 0) { throw "signtool failed" }
