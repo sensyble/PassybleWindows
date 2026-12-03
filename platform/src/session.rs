@@ -74,7 +74,8 @@ pub fn watch_lock(on_lock: Box<dyn Fn() + Send + Sync>) {
             };
             let _ = WTSRegisterSessionNotification(window, NOTIFY_FOR_THIS_SESSION);
             let mut msg = MSG::default();
-            while GetMessageW(&mut msg, None, 0, 0).as_bool() {
+            // GetMessageW returns -1 on error: `as_bool()` would treat that as a message and spin.
+            while GetMessageW(&mut msg, None, 0, 0).0 > 0 {
                 let _ = TranslateMessage(&msg);
                 DispatchMessageW(&msg);
             }
