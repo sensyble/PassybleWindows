@@ -2,6 +2,10 @@
 # `bundle.externalBin` expects them (Core/desktop-app/src-tauri/binaries/<name>-<target-triple>.exe).
 # The installer places them next to Pass.exe, the only place the app's agent accepts them from.
 #
+# Also the command-line tool (passyble-cli), staged as Core/desktop-app/src-tauri/cli/passyble.exe:
+# a bundle resource (tauri.bundle.conf.json) installed as <install>\bin\passyble.exe, the folder the
+# installer puts on PATH and the only place the agent accepts `cli.*` requests from.
+#
 # Run from Core/desktop-app (tauri.bundle.conf.json runs it as beforeBuildCommand).
 $ErrorActionPreference = "Stop"
 
@@ -17,7 +21,7 @@ $core = Join-Path $root "Core"
 # compile pass-core, and sharing one folder fails with "multiple different versions of crate serde_core".
 $baseTarget = if ($env:CARGO_TARGET_DIR) { $env:CARGO_TARGET_DIR } else { Join-Path $core "target" }
 $targetDir = Join-Path $baseTarget "core-workspace"
-cargo build --release --locked -p pass-native-host -p passyble-mcp --target $triple --manifest-path (Join-Path $core "Cargo.toml") --target-dir $targetDir
+cargo build --release --locked -p pass-native-host -p passyble-mcp -p passyble-cli --target $triple --manifest-path (Join-Path $core "Cargo.toml") --target-dir $targetDir
 if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
 
 $out = Join-Path $root "Core\desktop-app\src-tauri\binaries"
@@ -26,3 +30,8 @@ foreach ($name in @("pass-native-host", "passyble-mcp")) {
     Copy-Item -Force (Join-Path $targetDir "$triple\release\$name.exe") (Join-Path $out "$name-$triple.exe")
     Write-Host "$name -> $out\$name-$triple.exe"
 }
+
+$cli = Join-Path $root "Core\desktop-app\src-tauri\cli"
+New-Item -ItemType Directory -Force -Path $cli | Out-Null
+Copy-Item -Force (Join-Path $targetDir "$triple\release\passyble.exe") (Join-Path $cli "passyble.exe")
+Write-Host "passyble -> $cli\passyble.exe"

@@ -9,6 +9,7 @@
 //! * [`hello`]: Windows Hello (UserConsentVerifier, KeyCredentialManager keys)
 //! * [`process`]: the process list (ToolHelp snapshot), parents, service state
 //! * [`clipboard`]: copying secrets so clipboard history and clipboard managers skip them
+//! * [`user_path`]: adding and removing the command-line tool's folder in the user's PATH
 //!
 //! The app (`Core/desktop-app/src-tauri/src/platform/win32.rs`) maps this onto its platform API.
 //! On other platforms the crate is empty.
@@ -25,6 +26,8 @@ pub mod input;
 pub mod process;
 #[cfg(windows)]
 pub mod session;
+#[cfg(windows)]
+pub mod user_path;
 #[cfg(windows)]
 pub mod window;
 

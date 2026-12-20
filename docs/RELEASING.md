@@ -289,7 +289,8 @@ $env:PASSYBLE_PACKAGE_SIGN_THUMBPRINT = $cert.Thumbprint
 Set the two variables before building: `build.rs` compiles the publisher into `Pass.exe` and
 `Windows/installer/packaging/build-sparse-package.ps1` builds and signs `Passyble.msix` with it. Then
 Tauri signs `Pass.exe`, `pass-native-host.exe` and both installers (SHA-256, timestamped); check the
-installers' signatures before publishing. The same certificate signs the
+installers' signatures before publishing. The command-line tool `bin\passyble.exe` is a bundle resource, which
+Tauri doesn't sign: it is unsigned unless a `signCommand` covers it too (not set up yet). The same certificate signs the
 passkey provider's `Passyble.msix` (see "The Windows passkey provider package" below). Without one it builds unsigned. An OV certificate still builds SmartScreen reputation over downloads; an EV
 certificate (on a hardware token or a cloud HSM such as Azure Trusted Signing, which needs a
 `signCommand` instead of a PFX) is trusted right away. Since 2023 new OV certificates also live on
@@ -386,6 +387,11 @@ Per-user NSIS installer (`bundle.windows.nsis.installMode: currentUser`, no admi
   registers the `pass+server://` URL scheme (HKCU), and offers to start Passyble at the end. The app
   registers the browser native messaging host itself at every start. "Start with Windows" is a switch
   in the app (Settings → Startup; HKCU Run value `Pass`).
+* **Command-line tool**: `bin\passyble.exe` (Core/cli, docs/CLI.md in Core), alone in its folder. After
+  every install and update the hook runs `Pass.exe --cli-path add`, which appends `<install>\bin` to the
+  user's PATH (`HKCU\Environment\Path`, type kept) unless it is there, and tells running programs; new
+  terminals find `passyble`. The uninstaller (not an update) runs `--cli-path remove`, which takes out only
+  that entry. NSIS never reads or writes PATH itself: its strings are cut at 1024 or 8192 characters.
 * **Upgrade from "SenPass" or "Pass"** (installs under the earlier product names:
   `%LOCALAPPDATA%\Programs\SenPass` / `%LOCALAPPDATA%\Programs\Pass`, Apps entry "SenPass" / "Pass",
   `HKCU\...\Uninstall\SenPass` / `...\Uninstall\Pass` with publisher Sensyble): the setup closes the old
@@ -401,8 +407,9 @@ Per-user NSIS installer (`bundle.windows.nsis.installMode: currentUser`, no admi
 * in update mode (run by the app: `/P /UPDATE /R`) it closes Passyble and `pass-native-host.exe`,
   replaces the files with a small progress window and starts Passyble again.
 * **Running programs.** Install, update and uninstall first end the install's `Pass.exe`,
-  `pass-native-host.exe` (kept running by a browser while the extension is connected) and
-  `passyble-mcp.exe` (kept running by an AI tool), matched by full path, without asking; the browser
+  `pass-native-host.exe` (kept running by a browser while the extension is connected),
+  `passyble-mcp.exe` (kept running by an AI tool) and `bin\passyble.exe` (a command waiting for its
+  approval), matched by full path, without asking; the browser
   extension and the AI tool start them again on their next request. In an update Passyble gets up to
   5 s to quit by itself first. Tauri's own "is it running" check can't do this: it uses Restart
   Manager, which can't shut down these processes since they harden their process DACL
@@ -445,7 +452,8 @@ one; never change it), language `en-US`.
 
 * `msiexec /i Passyble_<version>_x64_en-US.msi` (or `/qn` for silent deployment, e.g. Intune or Group
   Policy) installs **per machine**, with admin rights, to `C:\Program Files\Passyble` (`Pass.exe`,
-  `pass-native-host.exe`), a Start menu shortcut "Passyble" for all users and an Apps entry "Passyble"
+  `pass-native-host.exe`, `bin\passyble.exe` with `C:\Program Files\Passyble\bin` added to the system PATH by
+  `installer/cli-path.wxs`, removed again on uninstall), a Start menu shortcut "Passyble" for all users and an Apps entry "Passyble"
   (publisher Sensyble), and registers the `pass+server://` URL scheme for all users
   (`HKLM\Software\Classes`; a per-user registration in HKCU, e.g. from an NSIS install, wins). WebView2
   is installed if missing (bootstrapper). The installing admin's HKCU gets Tauri's bookkeeping values
@@ -454,7 +462,7 @@ one; never change it), language `en-US`.
   (HKCU; the manifests go to `%LOCALAPPDATA%\Pass\native-messaging` because Program Files isn't
   writable), and data in `%APPDATA%\Pass` / `%LOCALAPPDATA%\Pass` as usual.
 * **Running programs**: install, upgrade and uninstall end every user's `Pass.exe`,
-  `pass-native-host.exe` and `passyble-mcp.exe` first (`util:CloseApplication` in
+  `pass-native-host.exe`, `passyble-mcp.exe` and `passyble.exe` first (`util:CloseApplication` in
   `installer/passkey-cleanup.wxs`, by name, as SYSTEM, before the old files are removed), so files
   in use don't need a reboot. In an interactive run Windows Installer may still list them as "in
   use" first; either choice there works.

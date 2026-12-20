@@ -52,9 +52,20 @@ LangString passAiConnector ${PASS_LANG_KOREAN} "Passyble AI 도구 커넥터"
 LangString passAiConnector ${PASS_LANG_HINDI} "Passyble AI टूल कनेक्टर"
 LangString passAiConnector ${PASS_LANG_INDONESIAN} "Konektor Passyble untuk alat AI"
 
+; The command-line tool (bin\passyble.exe), as passStillRunning and the install log name it.
+LangString passCommandLineTool ${PASS_LANG_ENGLISH} "Passyble command-line tool"
+LangString passCommandLineTool ${PASS_LANG_SPANISH} "Passyble (herramienta de línea de comandos)"
+LangString passCommandLineTool ${PASS_LANG_FRENCH} "Passyble (outil en ligne de commande)"
+LangString passCommandLineTool ${PASS_LANG_GERMAN} "Passyble-Befehlszeilentool"
+LangString passCommandLineTool ${PASS_LANG_SIMPCHINESE} "Passyble 命令行工具"
+LangString passCommandLineTool ${PASS_LANG_JAPANESE} "Passyble コマンドラインツール"
+LangString passCommandLineTool ${PASS_LANG_KOREAN} "Passyble 명령줄 도구"
+LangString passCommandLineTool ${PASS_LANG_HINDI} "Passyble कमांड-लाइन टूल"
+LangString passCommandLineTool ${PASS_LANG_INDONESIAN} "Alat baris perintah Passyble"
+
 ; Interactive installs only, as a last resort: a program could neither be ended nor moved aside
 ; (Retry / Cancel). $PassCloseName (installer-hooks.nsh) is Passyble, passBrowserConnection,
-; passAiConnector or the name of an earlier install.
+; passAiConnector, passCommandLineTool or the name of an earlier install.
 LangString passStillRunning ${PASS_LANG_ENGLISH} "$PassCloseName is still running and could not be closed. Close it (or end it in Task Manager), then select Retry."
 LangString passStillRunning ${PASS_LANG_SPANISH} "$PassCloseName sigue en ejecución y no se pudo cerrar. Ciérrelo (o finalícelo en el Administrador de tareas) y seleccione Reintentar."
 LangString passStillRunning ${PASS_LANG_FRENCH} "$PassCloseName est toujours en cours d'exécution et n'a pas pu être fermé. Fermez-le (ou arrêtez-le dans le Gestionnaire des tâches), puis sélectionnez Réessayer."
