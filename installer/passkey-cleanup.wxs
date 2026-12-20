@@ -3,7 +3,7 @@
   MSI install, upgrade and uninstall: close Passyble's running programs first, and on uninstall
   unregister the Windows passkey provider before the files go.
 
-  Closing: Pass.exe, pass-native-host.exe and passyble-mcp.exe of every user, by name
+  Closing: Pass.exe, pass-native-host.exe, passyble-mcp.exe and passyble.exe of every user, by name
   (util:CloseApplication). Release builds harden their process DACL (Core/agent/src/harden.rs),
   which Restart Manager can't shut down; WiX's deferred custom action ends them as SYSTEM with
   TerminateProcess, which that DACL allows. It is scheduled right before RemoveExistingProducts,
@@ -32,6 +32,7 @@
     <util:CloseApplication Id="PassCloseApp" Target="Pass.exe" RebootPrompt="no" TerminateProcess="1" Timeout="1" />
     <util:CloseApplication Id="PassCloseNativeHost" Target="pass-native-host.exe" RebootPrompt="no" TerminateProcess="1" Timeout="1" />
     <util:CloseApplication Id="PassCloseMcp" Target="passyble-mcp.exe" RebootPrompt="no" TerminateProcess="1" Timeout="1" />
+    <util:CloseApplication Id="PassCloseCli" Target="passyble.exe" RebootPrompt="no" TerminateProcess="1" Timeout="1" />
 
     <CustomAction Id="PassRemovePasskeyProvider" FileKey="Path" ExeCommand="--passkey-setup remove"
                   Execute="deferred" Impersonate="yes" Return="ignore" />

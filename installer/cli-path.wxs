@@ -1,0 +1,21 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!--
+  MSI install: the command-line tool's folder, [INSTALLDIR]bin (passyble.exe and nothing else), on
+  the system PATH. Windows Installer adds the entry at the end of PATH on install and removes only
+  that entry on uninstall (Part="last", Permanent="no"); an upgrade removes the old product's entry
+  and adds the new one. Same job as PASS_CLI_PATH in installer-hooks.nsh, which uses the user's
+  PATH for the per-user NSIS install.
+
+  Referenced from tauri.conf.json (bundle.windows.wix.fragmentPaths / componentRefs). The MSI is a
+  per-machine install, so the component's key path is a value under HKLM.
+-->
+<Wix xmlns="http://schemas.microsoft.com/wix/2006/wi">
+  <Fragment>
+    <DirectoryRef Id="INSTALLDIR">
+      <Component Id="PassCliPath" Guid="9C1D4E2B-7A3F-4B6C-8D5E-2F1A0B9C8D7E">
+        <RegistryValue Root="HKLM" Key="Software\Sensyble\Passyble" Name="CliPath" Type="integer" Value="1" KeyPath="yes" />
+        <Environment Id="PassCliPathEntry" Name="PATH" Value="[INSTALLDIR]bin" Action="set" Part="last" Permanent="no" System="yes" />
+      </Component>
+    </DirectoryRef>
+  </Fragment>
+</Wix>

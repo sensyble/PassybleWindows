@@ -7,8 +7,12 @@
 ; On top of Tauri's template these hooks:
 ; * install: use %LOCALAPPDATA%\Programs\Passyble, and replace installs made under the earlier
 ;   product names (silently, keeping vaults and settings; autostart and shortcuts carry over).
-; * install / uninstall: end Pass.exe, pass-native-host.exe and passyble-mcp.exe of this install
-;   without asking (see PassCloseExe for why the template's own check can't).
+; * install / uninstall: end Pass.exe, pass-native-host.exe, passyble-mcp.exe and bin\passyble.exe
+;   of this install without asking (see PassCloseExe for why the template's own check can't).
+; * install: put <install>\bin (the command-line tool, nothing else) on the user's PATH; uninstall
+;   (not an update): take it off. Pass.exe does the PATH edit (--cli-path add / remove,
+;   Windows/platform/src/user_path.rs): NSIS strings are cut at NSIS_MAX_STRLEN, and writing such
+;   a string back has emptied or shortened many users' PATH. Here PATH is never read or written.
 ; * install: register the otpauth:// URL protocol per user when no other app handles it.
 ; * uninstall (not an update): unregister the Windows passkey provider and the native messaging
 ;   hosts, and remove the "Pass" autostart and otpauth entries that point at this install. With
@@ -26,6 +30,11 @@ Var PassCloseName
 
 !define PASS_HOST_EXE "pass-native-host.exe"
 !define PASS_MCP_EXE "passyble-mcp.exe"
+; The command-line tool, in a folder of its own that goes on PATH (tauri.bundle.conf.json resources).
+!define PASS_CLI_DIR "bin"
+!define PASS_CLI_EXE "passyble.exe"
+; Pass.exe's argument for the PATH step (cli_tool.rs).
+!define PASS_CLI_PATH_ARG "--cli-path"
 !define PASS_NM_CHROME "Software\Google\Chrome\NativeMessagingHosts\com.sensyble.pass"
 !define PASS_NM_EDGE "Software\Microsoft\Edge\NativeMessagingHosts\com.sensyble.pass"
 !define PASS_NM_BRAVE "Software\BraveSoftware\Brave-Browser\NativeMessagingHosts\com.sensyble.pass"
@@ -233,6 +242,16 @@ Var PassCloseFound
   !insertmacro PASS_CLOSE_EXE "$INSTDIR" "${MAINBINARYNAME}.exe" "${PRODUCTNAME}" $UpdateMode
   !insertmacro PASS_CLOSE_EXE "$INSTDIR" "${PASS_HOST_EXE}" "$(passBrowserConnection)" 0
   !insertmacro PASS_CLOSE_EXE "$INSTDIR" "${PASS_MCP_EXE}" "$(passAiConnector)" 0
+  !insertmacro PASS_CLOSE_EXE "$INSTDIR\${PASS_CLI_DIR}" "${PASS_CLI_EXE}" "$(passCommandLineTool)" 0
+!macroend
+
+; Puts <install>\bin on the user's PATH, or takes it off (Pass.exe --cli-path add / remove). Never
+; fails the setup: without it, the Developer page shows how to add the folder by hand.
+!macro PASS_CLI_PATH action
+  ${If} ${FileExists} "$INSTDIR\${MAINBINARYNAME}.exe"
+    ExecWait '"$INSTDIR\${MAINBINARYNAME}.exe" ${PASS_CLI_PATH_ARG} ${action}' $R7
+    DetailPrint "Command-line tool PATH ${action}: exit code $R7"
+  ${EndIf}
 !macroend
 
 ; Deletes the files PassCloseExe moved aside in <dir> earlier (those still in use stay).
@@ -365,11 +384,14 @@ FunctionEnd
   !insertmacro PASS_REMOVE_PRE_RENAME_INSTALLS
   !insertmacro PASS_CLOSE_RUNNING
   !insertmacro PASS_DELETE_MOVED_ASIDE "$INSTDIR"
+  !insertmacro PASS_DELETE_MOVED_ASIDE "$INSTDIR\${PASS_CLI_DIR}"
 !macroend
 
 ; In update mode the template creates no shortcuts, so bring back the ones the old install had.
 !macro NSIS_HOOK_POSTINSTALL
   !insertmacro PASS_REGISTER_OTPAUTH
+  ; Also in update mode: an install from before the tool gets the folder on its first update.
+  !insertmacro PASS_CLI_PATH "add"
   ${If} $PassOldStartMenu = 1
   ${AndIfNot} ${FileExists} "$SMPROGRAMS\${PRODUCTNAME}.lnk"
     CreateShortcut "$SMPROGRAMS\${PRODUCTNAME}.lnk" "$INSTDIR\${MAINBINARYNAME}.exe"
@@ -390,6 +412,10 @@ FunctionEnd
     ExecWait '"$INSTDIR\${MAINBINARYNAME}.exe" --passkey-setup remove' $R7
     DetailPrint "Passkey provider cleanup exit code: $R7"
   ${EndIf}
+  ; Updates keep the folder on PATH.
+  ${If} $UpdateMode <> 1
+    !insertmacro PASS_CLI_PATH "remove"
+  ${EndIf}
 !macroend
 
 !macro NSIS_HOOK_POSTUNINSTALL
@@ -402,6 +428,8 @@ FunctionEnd
     Delete "$INSTDIR\com.sensyble.pass.json"
     Delete "$INSTDIR\com.sensyble.pass.firefox.json"
     Delete "$INSTDIR\.pass-write-test"
+    !insertmacro PASS_DELETE_MOVED_ASIDE "$INSTDIR\${PASS_CLI_DIR}"
+    RMDir "$INSTDIR\${PASS_CLI_DIR}"
     !insertmacro PASS_DELETE_MOVED_ASIDE "$INSTDIR"
     RMDir "$INSTDIR"
 

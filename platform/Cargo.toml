@@ -27,6 +27,8 @@ windows = { version = "0.62", features = [
     "Win32_Security_Cryptography",
     "Win32_System_Diagnostics_ToolHelp",
     "Win32_System_LibraryLoader",
+    # The command-line tool's folder in the user's PATH (user_path.rs).
+    "Win32_System_Registry",
     "Win32_System_RemoteDesktop",
     # Whether the "OpenSSH Authentication Agent" service runs (process.rs, read only).
     "Win32_System_Services",
