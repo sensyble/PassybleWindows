@@ -28,6 +28,8 @@ windows = { version = "0.62", features = [
     "Win32_System_Diagnostics_ToolHelp",
     "Win32_System_LibraryLoader",
     "Win32_System_RemoteDesktop",
+    # Whether the "OpenSSH Authentication Agent" service runs (process.rs, read only).
+    "Win32_System_Services",
     "Win32_System_Threading",
     "Win32_System_WinRT",
     "Win32_UI_Input_KeyboardAndMouse",

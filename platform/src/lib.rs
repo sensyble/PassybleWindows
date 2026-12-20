@@ -7,7 +7,7 @@
 //! * [`session`]: session lock and suspend notifications (auto-lock)
 //! * [`dpapi`]: CryptProtectData / CryptUnprotectData for the current user
 //! * [`hello`]: Windows Hello (UserConsentVerifier, KeyCredentialManager keys)
-//! * [`process`]: the process list (ToolHelp snapshot)
+//! * [`process`]: the process list (ToolHelp snapshot), parents, service state
 //! * [`clipboard`]: copying secrets so clipboard history and clipboard managers skip them
 //!
 //! The app (`Core/desktop-app/src-tauri/src/platform/win32.rs`) maps this onto its platform API.
