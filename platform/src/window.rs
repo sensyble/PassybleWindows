@@ -13,8 +13,8 @@ use windows::Win32::System::Threading::{
 use windows::Win32::UI::Input::KeyboardAndMouse::SetFocus;
 use windows::Win32::UI::WindowsAndMessaging::{
     BringWindowToTop, EnumWindows, GetAncestor, GetClassNameW, GetForegroundWindow, GetWindow,
-    GetWindowTextLengthW, GetWindowTextW, GetWindowThreadProcessId, IsIconic, IsWindow,
-    IsWindowVisible, SetForegroundWindow, SetWindowPos, ShowWindow, GA_ROOTOWNER, GW_OWNER,
+    GetWindowTextLengthW, GetWindowTextW, GetWindowThreadProcessId, IsHungAppWindow, IsIconic,
+    IsWindow, IsWindowVisible, SetForegroundWindow, SetWindowPos, ShowWindow, GA_ROOTOWNER, GW_OWNER,
     HWND_TOPMOST, SWP_NOACTIVATE, SWP_NOMOVE, SWP_NOSIZE, SW_HIDE, SW_RESTORE, SW_SHOWNOACTIVATE,
 };
 
@@ -201,7 +201,8 @@ pub fn own_window(raw: isize) -> bool {
 /// Moves `target` (one of our windows or Windows' Hello dialog) to the foreground, also from a
 /// background process that the foreground lock would refuse. Tries `SetForegroundWindow`, then
 /// attached input threads, then an empty input event, and with `hard` an ALT tap. `true` once
-/// `target` is the foreground window.
+/// `target` is the foreground window. It joins input with another thread for a moment and sleeps,
+/// so never call it from a thread that runs windows (use a thread of its own).
 pub fn force_foreground(target: isize, hard: bool) -> bool {
     let target = hwnd(target);
     unsafe {
@@ -222,10 +223,14 @@ pub fn force_foreground(target: isize, hard: bool) -> bool {
         if in_front() {
             return true;
         }
+        // Joining input with a thread that has stopped answering can stop this thread too, for good
+        // (a frozen Passyble on 2026-12-21 fits that), so a hung foreground window is never joined.
         let me = GetCurrentThreadId();
-        let foreground_thread = GetWindowThreadProcessId(GetForegroundWindow(), None);
+        let foreground = GetForegroundWindow();
+        let foreground_thread = GetWindowThreadProcessId(foreground, None);
         let attached = foreground_thread != 0
             && foreground_thread != me
+            && !IsHungAppWindow(foreground).as_bool()
             && AttachThreadInput(me, foreground_thread, true).as_bool();
         let _ = BringWindowToTop(target);
         let _ = SetForegroundWindow(target);
