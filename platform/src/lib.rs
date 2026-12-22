@@ -9,6 +9,7 @@
 //! * [`hello`]: Windows Hello (UserConsentVerifier, KeyCredentialManager keys)
 //! * [`process`]: the process list (ToolHelp snapshot), parents, service state
 //! * [`clipboard`]: copying secrets so clipboard history and clipboard managers skip them
+//! * [`dialog`]: a system message while Passyble has no window of its own
 //! * [`user_path`]: adding and removing the command-line tool's folder in the user's PATH
 //!
 //! The app (`Core/desktop-app/src-tauri/src/platform/win32.rs`) maps this onto its platform API.
@@ -16,6 +17,8 @@
 
 #[cfg(windows)]
 pub mod clipboard;
+#[cfg(windows)]
+pub mod dialog;
 #[cfg(windows)]
 pub mod dpapi;
 #[cfg(windows)]
