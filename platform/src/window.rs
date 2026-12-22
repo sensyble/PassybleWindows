@@ -4,18 +4,19 @@
 use std::thread;
 use std::time::Duration;
 
-use windows::core::PWSTR;
-use windows::Win32::Foundation::{CloseHandle, HWND, LPARAM};
+use windows::core::{HSTRING, PWSTR};
+use windows::Win32::Foundation::{CloseHandle, HWND, LPARAM, WPARAM};
 use windows::Win32::System::Threading::{
     AttachThreadInput, GetCurrentThreadId, OpenProcess, QueryFullProcessImageNameW,
     PROCESS_NAME_WIN32, PROCESS_QUERY_LIMITED_INFORMATION,
 };
 use windows::Win32::UI::Input::KeyboardAndMouse::SetFocus;
 use windows::Win32::UI::WindowsAndMessaging::{
-    BringWindowToTop, EnumWindows, GetAncestor, GetClassNameW, GetForegroundWindow, GetWindow,
+    BringWindowToTop, EnumWindows, FindWindowW, GetAncestor, GetClassNameW, GetForegroundWindow, GetWindow,
     GetWindowTextLengthW, GetWindowTextW, GetWindowThreadProcessId, IsHungAppWindow, IsIconic,
-    IsWindow, IsWindowVisible, SetForegroundWindow, SetWindowPos, ShowWindow, GA_ROOTOWNER, GW_OWNER,
-    HWND_TOPMOST, SWP_NOACTIVATE, SWP_NOMOVE, SWP_NOSIZE, SW_HIDE, SW_RESTORE, SW_SHOWNOACTIVATE,
+    IsWindow, IsWindowVisible, SendMessageTimeoutW, SetForegroundWindow, SetWindowPos, ShowWindow,
+    GA_ROOTOWNER, GW_OWNER, HWND_TOPMOST, SMTO_NORMAL, SWP_NOACTIVATE, SWP_NOMOVE, SWP_NOSIZE,
+    SW_HIDE, SW_RESTORE, SW_SHOWNOACTIVATE, WM_NULL,
 };
 
 use crate::{hwnd, input};
@@ -303,6 +304,22 @@ pub fn of_class(class: &str) -> Vec<ClassWindow> {
         .collect()
 }
 
+/// Whether the thread of the top-level window with this class and title still answers messages, waiting up to
+/// `wait` for it. `None`: there is no such window.
+pub fn answers(class: &str, title: &str, wait: Duration) -> Option<bool> {
+    let window = unsafe { FindWindowW(&HSTRING::from(class), &HSTRING::from(title)) }.ok()?;
+    let millis = u32::try_from(wait.as_millis()).unwrap_or(u32::MAX);
+    let sent = unsafe {
+        SendMessageTimeoutW(window, WM_NULL, WPARAM(0), LPARAM(0), SMTO_NORMAL, millis, None)
+    };
+    // It may also have closed meanwhile.
+    let gone = !unsafe { IsWindow(Some(window)) }.as_bool();
+    if gone {
+        return None;
+    }
+    Some(sent.0 != 0)
+}
+
 /// The owner window of `raw`, if it has one.
 pub fn owner(raw: isize) -> Option<isize> {
     unsafe { GetWindow(hwnd(raw), GW_OWNER) }
@@ -320,6 +337,54 @@ mod tests {
         assert!(!own_window(0));
         assert!(!unchanged(0, "", None));
         assert!(!force_foreground(0, false));
+    }
+
+    /// A hidden window of the class "Static" on its own thread, which handles messages only when `pumps`.
+    fn window_on_a_thread(title: &'static str, pumps: bool) -> std::sync::mpsc::Sender<()> {
+        use windows::Win32::UI::WindowsAndMessaging::{
+            CreateWindowExW, DispatchMessageW, PeekMessageW, MSG, PM_REMOVE, WINDOW_EX_STYLE,
+            WINDOW_STYLE,
+        };
+        let (ready_tx, ready) = std::sync::mpsc::channel();
+        let (stop, stopped) = std::sync::mpsc::channel::<()>();
+        thread::spawn(move || unsafe {
+            CreateWindowExW(
+                WINDOW_EX_STYLE(0),
+                &HSTRING::from("Static"),
+                &HSTRING::from(title),
+                WINDOW_STYLE(0),
+                0,
+                0,
+                0,
+                0,
+                None,
+                None,
+                None,
+                None,
+            )
+            .unwrap();
+            ready_tx.send(()).unwrap();
+            let gone = std::sync::mpsc::TryRecvError::Disconnected;
+            while stopped.try_recv() != Err(gone) {
+                let mut msg = MSG::default();
+                while pumps && PeekMessageW(&mut msg, None, 0, 0, PM_REMOVE).as_bool() {
+                    DispatchMessageW(&msg);
+                }
+                thread::sleep(Duration::from_millis(5));
+            }
+        });
+        ready.recv().unwrap();
+        stop
+    }
+
+    #[test]
+    fn a_window_whose_thread_hangs_does_not_answer() {
+        let _pumping = window_on_a_thread("pass-test-answers", true);
+        let _stuck = window_on_a_thread("pass-test-hangs", false);
+        let wait = Duration::from_millis(500);
+        assert_eq!(answers("Static", "pass-test-none", wait), None);
+        assert_eq!(answers("Static", "pass-test-answers", Duration::from_secs(20)), Some(true));
+        assert_eq!(answers("Static", "pass-test-hangs", wait), Some(false));
     }
 
     #[test]

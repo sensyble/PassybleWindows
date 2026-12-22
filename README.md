@@ -57,6 +57,7 @@ repository). On other platforms the crate builds empty.
 | `window` | foreground window, focus, show without activation, hide, the foreground lock (`force_foreground`), windows of a class (the Hello dialog) |
 | `input` | `SendInput` auto-type: Unicode text, Tab, Enter, waiting for the hotkey's modifiers |
 | `session` | session lock and suspend notifications (auto-lock) |
+| `dialog` | a system message while Passyble has no window of its own |
 | `dpapi` | CryptProtectData / CryptUnprotectData, user scope |
 | `hello` | Windows Hello: availability, presence check, KeyCredentialManager keys (create, open, sign, public key, delete), the window-aware APIs of build 26100 |
 | `process` | the process list (ToolHelp snapshot) |
