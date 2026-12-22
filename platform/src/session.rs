@@ -12,12 +12,33 @@ use windows::Win32::System::RemoteDesktop::{
 };
 use windows::Win32::UI::WindowsAndMessaging::{
     CreateWindowExW, DefWindowProcW, DispatchMessageW, GetMessageW, KillTimer, RegisterClassW,
-    SetTimer, TranslateMessage, MSG, PBT_APMSUSPEND, WINDOW_EX_STYLE, WINDOW_STYLE,
-    WM_POWERBROADCAST, WM_TIMER, WM_WTSSESSION_CHANGE, WNDCLASSW, WTS_SESSION_LOCK,
+    SetTimer, TranslateMessage, MSG, PBT_APMRESUMEAUTOMATIC, PBT_APMRESUMESUSPEND,
+    PBT_APMSUSPEND, WINDOW_EX_STYLE, WINDOW_STYLE,
+    WM_POWERBROADCAST, WM_TIMER, WM_WTSSESSION_CHANGE, WNDCLASSW,
+    WTS_CONSOLE_CONNECT, WTS_CONSOLE_DISCONNECT, WTS_REMOTE_CONNECT, WTS_REMOTE_DISCONNECT,
+    WTS_SESSION_LOCK, WTS_SESSION_UNLOCK,
 };
 
 static ON_LOCK: OnceLock<Box<dyn Fn() + Send + Sync>> = OnceLock::new();
+type OnAway = Box<dyn Fn(Away, bool) + Send + Sync>;
+static ON_AWAY: OnceLock<OnAway> = OnceLock::new();
 static LOG: OnceLock<fn(&str)> = OnceLock::new();
+
+/// What keeps the person away from the desktop.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum Away {
+    /// The lock screen.
+    Locked,
+    /// Another account is switched to, or the remote desktop connection ended.
+    Disconnected,
+    Asleep,
+}
+
+/// Calls `on_change` when the person leaves the desktop (`true`) and when they come back, before a lock's own
+/// callback. It must not wait. Before [`watch_lock`], whose watcher reports it; only the first call counts.
+pub fn watch_away(on_change: OnAway) {
+    let _ = ON_AWAY.set(on_change);
+}
 
 /// The timer that retries a failed session notification registration.
 const REGISTER_TIMER: usize = 1;
@@ -85,6 +106,25 @@ unsafe fn register(window: HWND) -> bool {
     }
 }
 
+/// What a message says about the person: what takes them away, and whether it begins (`true`) or ends.
+fn away(msg: u32, event: u32) -> Option<(Away, bool)> {
+    match (msg, event) {
+        (WM_WTSSESSION_CHANGE, WTS_SESSION_LOCK) => Some((Away::Locked, true)),
+        (WM_WTSSESSION_CHANGE, WTS_SESSION_UNLOCK) => Some((Away::Locked, false)),
+        (WM_WTSSESSION_CHANGE, WTS_CONSOLE_DISCONNECT | WTS_REMOTE_DISCONNECT) => {
+            Some((Away::Disconnected, true))
+        }
+        (WM_WTSSESSION_CHANGE, WTS_CONSOLE_CONNECT | WTS_REMOTE_CONNECT) => {
+            Some((Away::Disconnected, false))
+        }
+        (WM_POWERBROADCAST, PBT_APMSUSPEND) => Some((Away::Asleep, true)),
+        (WM_POWERBROADCAST, PBT_APMRESUMEAUTOMATIC | PBT_APMRESUMESUSPEND) => {
+            Some((Away::Asleep, false))
+        }
+        _ => None,
+    }
+}
+
 unsafe extern "system" fn session_wndproc(
     window: HWND,
     msg: u32,
@@ -97,10 +137,12 @@ unsafe extern "system" fn session_wndproc(
         }
         return LRESULT(0);
     }
-    let lock = (msg == WM_WTSSESSION_CHANGE && wparam.0 as u32 == WTS_SESSION_LOCK)
-        || (msg == WM_POWERBROADCAST && wparam.0 as u32 == PBT_APMSUSPEND);
-    if lock {
-        if let Some(on_lock) = ON_LOCK.get() {
+    if let Some((what, gone)) = away(msg, wparam.0 as u32) {
+        if let Some(on_away) = ON_AWAY.get() {
+            on_away(what, gone);
+        }
+        // However they leave, also without locking the session first (switch user, a remote desktop that ends).
+        if let Some(on_lock) = ON_LOCK.get().filter(|_| gone) {
             on_lock();
         }
     }
@@ -205,6 +247,26 @@ mod tests {
         assert!(!retry_register(REGISTER_ATTEMPTS));
         let total_ms = u64::from(REGISTER_ATTEMPTS) * u64::from(REGISTER_RETRY_MS);
         assert!((30_000..=120_000).contains(&total_ms));
+    }
+
+    #[test]
+    fn leaving_the_desktop_and_coming_back() {
+        for (event, what) in [
+            (WTS_SESSION_LOCK, (Away::Locked, true)),
+            (WTS_SESSION_UNLOCK, (Away::Locked, false)),
+            (WTS_CONSOLE_DISCONNECT, (Away::Disconnected, true)),
+            (WTS_REMOTE_DISCONNECT, (Away::Disconnected, true)),
+            (WTS_CONSOLE_CONNECT, (Away::Disconnected, false)),
+            (WTS_REMOTE_CONNECT, (Away::Disconnected, false)),
+        ] {
+            assert_eq!(away(WM_WTSSESSION_CHANGE, event), Some(what), "{event}");
+        }
+        assert_eq!(away(WM_POWERBROADCAST, PBT_APMSUSPEND), Some((Away::Asleep, true)));
+        for event in [PBT_APMRESUMEAUTOMATIC, PBT_APMRESUMESUSPEND] {
+            assert_eq!(away(WM_POWERBROADCAST, event), Some((Away::Asleep, false)));
+        }
+        assert_eq!(away(WM_TIMER, WTS_SESSION_LOCK), None);
+        assert_eq!(away(WM_POWERBROADCAST, 0x8013), None, "a power setting changed");
     }
 
     /// The watcher either registers or says why not: it never fails silently.
