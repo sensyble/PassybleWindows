@@ -7,8 +7,10 @@
 ; On top of Tauri's template these hooks:
 ; * install: use %LOCALAPPDATA%\Programs\Passyble, and replace installs made under the earlier
 ;   product names (silently, keeping vaults and settings; autostart and shortcuts carry over).
+; * install: when Passyble is open, ask first, with a "Close Passyble" button (PassAskClose). Silent
+;   and passive runs (the updater) never ask.
 ; * install / uninstall: end Pass.exe, pass-native-host.exe, passyble-mcp.exe and bin\passyble.exe
-;   of this install without asking (see PassCloseExe for why the template's own check can't).
+;   of this install (see PassCloseExe for why the template's own check can't).
 ; * install: put <install>\bin (the command-line tool, nothing else) on the user's PATH; uninstall
 ;   (not an update): take it off. Pass.exe does the PATH edit (--cli-path add / remove,
 ;   Windows/platform/src/user_path.rs): NSIS strings are cut at NSIS_MAX_STRLEN, and writing such
@@ -216,6 +218,90 @@ Var PassCloseFound
 !insertmacro PASS_CLOSE_FUNCTIONS ""
 !insertmacro PASS_CLOSE_FUNCTIONS "un."
 
+; "Passyble is open": Close Passyble or Cancel, when Pass.exe of $INSTDIR runs. Close ends it, also one that hangs.
+; Asked at most once: the browser extension may start Passyble again before the files are copied.
+; Result: PassCloseResult, "ok" or "cancel".
+Var PassCloseAgreed
+!define PASS_CLOSE_BUTTON 101
+!define PASS_TDCBF_CANCEL 8
+!define PASS_TD_WARNING_ICON 0xFFFF
+Function PassAskClose
+  Push $0
+  Push $1
+  Push $2
+  Push $3
+  Push $4
+  Push $5
+  Push $6
+  Push $7
+  StrCpy $PassCloseResult "ok"
+  ${If} $PassCloseAgreed == 1
+    Goto pass_ask_done
+  ${EndIf}
+  StrCpy $PassCloseFile "Pass.exe"
+  StrCpy $PassClosePath "$INSTDIR\$PassCloseFile"
+  System::Call 'kernel32::GetLongPathNameW(w "$PassClosePath", w .r1, i ${NSIS_MAX_STRLEN}) i .r2'
+  ${If} $2 = 0
+    Goto pass_ask_done
+  ${EndIf}
+  StrCpy $PassClosePath $1
+  StrCpy $PassCloseEnd 0
+  Call PassFindProcesses
+  ${If} $PassCloseFound = 0
+    Goto pass_ask_done
+  ${EndIf}
+
+  ; TASKDIALOGCONFIG (32-bit, 96 bytes). A message box can't name its buttons.
+  StrCpy $0 "$(passOpenTitle)"
+  StrCpy $1 "$(passOpenText)"
+  StrCpy $2 "$(passOpenClose)"
+  System::Call '*(&w256 r0) p .r3'
+  System::Call '*(&w512 r1) p .r4'
+  System::Call '*(&w128 r2) p .r5'
+  System::Call '*(&w32 "Passyble") p .r2'
+  System::Call '*(i ${PASS_CLOSE_BUTTON}, p r5) p .r6'
+  StrCpy $1 0
+  System::Call 'user32::IsWindowVisible(p $HWNDPARENT) i .r0'
+  ${IfThen} $0 <> 0 ${|} StrCpy $1 $HWNDPARENT ${|}
+  System::Call '*(i 96, p r1, p 0, i 0, i ${PASS_TDCBF_CANCEL}, p r2, p ${PASS_TD_WARNING_ICON}, p r3, p r4, i 1, p r6, i ${PASS_CLOSE_BUTTON}, i 0, p 0, i 0, p 0, p 0, p 0, p 0, p 0, p 0, p 0, p 0, i 0) p .r7'
+  StrCpy $1 0
+  StrCpy $0 "error"
+  System::Call 'comctl32::TaskDialogIndirect(p r7, *i .r1, p 0, p 0) i .r0'
+  System::Free $7
+  System::Free $6
+  System::Free $5
+  System::Free $4
+  System::Free $3
+  System::Free $2
+  ${If} $0 != 0
+    StrCpy $1 0
+    MessageBox MB_OKCANCEL|MB_ICONEXCLAMATION "$(passOpenTitle)$\n$\n$(passOpenText)" /SD IDCANCEL IDCANCEL pass_ask_answered
+    StrCpy $1 ${PASS_CLOSE_BUTTON}
+    pass_ask_answered:
+  ${EndIf}
+
+  ${If} $1 = ${PASS_CLOSE_BUTTON}
+    StrCpy $PassCloseAgreed 1
+    StrCpy $PassCloseDir "$INSTDIR"
+    StrCpy $PassCloseName "Passyble"
+    StrCpy $PassCloseGrace 0
+    StrCpy $PassCloseMayAsk 1
+    Call PassCloseExe
+  ${Else}
+    StrCpy $PassCloseResult "cancel"
+  ${EndIf}
+
+  pass_ask_done:
+  Pop $7
+  Pop $6
+  Pop $5
+  Pop $4
+  Pop $3
+  Pop $2
+  Pop $1
+  Pop $0
+FunctionEnd
+
 ; Closes <dir>\<exe> (PassCloseExe). Aborts the setup only when the user cancelled.
 !macro PASS_CLOSE_EXE dir exe name grace
   StrCpy $PassCloseDir "${dir}"
@@ -278,6 +364,19 @@ Function PassGuiInit
   ${OrIf} $INSTDIR == "$LOCALAPPDATA\Pass"
     StrCpy $INSTDIR "${PASS_PROGRAM_DIR}"
   ${EndIf}
+  ; Before the first page: a reinstall runs the installed version's uninstaller, which closes Passyble unasked.
+  ; Not in a passive run (/P, the updater); a silent one has no window and never gets here.
+  Push $0
+  ClearErrors
+  ${GetOptions} $CMDLINE "/P" $0
+  ${If} ${Errors}
+    Call PassAskClose
+    ${If} $PassCloseResult == "cancel"
+      Quit
+    ${EndIf}
+  ${EndIf}
+  ClearErrors
+  Pop $0
 FunctionEnd
 
 ; otpauth:// links open Passyble, unless another app already handles them. The same values as
@@ -380,6 +479,14 @@ FunctionEnd
     SetOutPath $INSTDIR
     ; The template's SetOutPath created the default folder; drop it if empty.
     RMDir "$LOCALAPPDATA\${PRODUCTNAME}"
+  ${EndIf}
+  ; Opened since the first page, or another folder was picked.
+  ${IfNot} ${Silent}
+  ${AndIf} $PassiveMode <> 1
+    Call PassAskClose
+    ${If} $PassCloseResult == "cancel"
+      Abort
+    ${EndIf}
   ${EndIf}
   !insertmacro PASS_REMOVE_PRE_RENAME_INSTALLS
   !insertmacro PASS_CLOSE_RUNNING
