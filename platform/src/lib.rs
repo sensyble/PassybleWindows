@@ -9,6 +9,7 @@
 //! * [`hello`]: Windows Hello (UserConsentVerifier, KeyCredentialManager keys)
 //! * [`process`]: the process list (ToolHelp snapshot), parents, service state
 //! * [`clipboard`]: copying secrets so clipboard history and clipboard managers skip them
+//! * [`notify`]: Windows notifications under the app's name
 //! * [`dialog`]: a system message while Passyble has no window of its own
 //! * [`user_path`]: adding and removing the command-line tool's folder in the user's PATH
 //!
@@ -25,6 +26,8 @@ pub mod dpapi;
 pub mod hello;
 #[cfg(windows)]
 pub mod input;
+#[cfg(windows)]
+pub mod notify;
 #[cfg(windows)]
 pub mod process;
 #[cfg(windows)]
