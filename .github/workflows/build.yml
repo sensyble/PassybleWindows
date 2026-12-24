@@ -48,13 +48,13 @@ concurrency:
 env:
   # The sibling repositories, at full commit SHAs. Bump them together with a release.
   CORE_REPO: sensyble/PassybleCore
-  # Core's align/2026-12-01 head (tauri 2.13, version 0.1.4). It must be pushed to CORE_REPO
+  # Core's main for version 0.2.0. It must be pushed to CORE_REPO
   # before this workflow runs, or the checkout fails.
-  CORE_REF: c89b79531ee724082739059a9856a8ad465302de
+  CORE_REF: 8e8bd3f4782b09d992f14ba02ede65f4ba7578c3
   EXTENSION_REPO: sensyble/PassybleExtension
-  EXTENSION_REF: 355188ed9a8466c9f5a643e4038b8720a60ff047
+  EXTENSION_REF: 9abcbb2b27fd484bf3f636dd271ba807f26505e6
   FIREFOX_REPO: sensyble/PassybleFirefox
-  FIREFOX_REF: 15f1c26cb9093f68b685571666b8281d3e791fe1
+  FIREFOX_REF: 8a00cbe8a6aeed850126500e21d64dc91ccf3d8d
   # Tools, as the release docs use them.
   RUST_VERSION: "1.100.1"
   NODE_VERSION: "26.2.0"
