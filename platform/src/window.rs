@@ -5,10 +5,11 @@ use std::thread;
 use std::time::Duration;
 
 use windows::core::{HSTRING, PWSTR};
-use windows::Win32::Foundation::{CloseHandle, HWND, LPARAM, WPARAM};
+use windows::Win32::Foundation::{CloseHandle, HWND, LPARAM, WAIT_OBJECT_0, WPARAM};
 use windows::Win32::System::Threading::{
     AttachThreadInput, GetCurrentThreadId, OpenProcess, QueryFullProcessImageNameW,
-    PROCESS_NAME_WIN32, PROCESS_QUERY_LIMITED_INFORMATION,
+    TerminateProcess, WaitForSingleObject, PROCESS_NAME_WIN32, PROCESS_QUERY_LIMITED_INFORMATION,
+    PROCESS_SYNCHRONIZE, PROCESS_TERMINATE,
 };
 use windows::Win32::UI::Input::KeyboardAndMouse::SetFocus;
 use windows::Win32::UI::WindowsAndMessaging::{
@@ -94,6 +95,13 @@ pub fn is_window(raw: isize) -> bool {
 
 /// The executable file name of process `pid`.
 pub fn process_exe_name(pid: u32) -> Option<String> {
+    process_exe(pid)?
+        .file_name()
+        .map(|n| n.to_string_lossy().into_owned())
+}
+
+/// The full path of a process' executable file.
+fn process_exe(pid: u32) -> Option<std::path::PathBuf> {
     unsafe {
         let process = OpenProcess(PROCESS_QUERY_LIMITED_INFORMATION, false, pid).ok()?;
         let mut buf = vec![0u16; 1024];
@@ -106,10 +114,7 @@ pub fn process_exe_name(pid: u32) -> Option<String> {
         );
         let _ = CloseHandle(process);
         result.ok()?;
-        let path = String::from_utf16_lossy(&buf[..size as usize]);
-        std::path::Path::new(&path)
-            .file_name()
-            .map(|n| n.to_string_lossy().into_owned())
+        Some(String::from_utf16_lossy(&buf[..size as usize]).into())
     }
 }
 
@@ -320,6 +325,36 @@ pub fn answers(class: &str, title: &str, wait: Duration) -> Option<bool> {
     Some(sent.0 != 0)
 }
 
+/// Ends the process of the top-level window with this class and title and waits up to `wait` for its end. Only another
+/// process that runs this same executable file: any program can make a window with that name. `true`: it is gone.
+pub fn end_owner(class: &str, title: &str, wait: Duration) -> bool {
+    let Ok(window) = (unsafe { FindWindowW(&HSTRING::from(class), &HSTRING::from(title)) }) else {
+        return true;
+    };
+    let mut pid = 0u32;
+    unsafe { GetWindowThreadProcessId(window, Some(&mut pid)) };
+    if pid == 0 || pid == std::process::id() || !same_file(process_exe(pid), process_exe(std::process::id())) {
+        return false;
+    }
+    let millis = u32::try_from(wait.as_millis()).unwrap_or(u32::MAX);
+    unsafe {
+        let Ok(process) = OpenProcess(PROCESS_TERMINATE | PROCESS_SYNCHRONIZE, false, pid) else {
+            return false;
+        };
+        let ended = TerminateProcess(process, 1).is_ok()
+            && WaitForSingleObject(process, millis) == WAIT_OBJECT_0;
+        let _ = CloseHandle(process);
+        ended
+    }
+}
+
+fn same_file(a: Option<std::path::PathBuf>, b: Option<std::path::PathBuf>) -> bool {
+    match (a, b) {
+        (Some(a), Some(b)) => a.to_string_lossy().to_lowercase() == b.to_string_lossy().to_lowercase(),
+        _ => false,
+    }
+}
+
 /// The owner window of `raw`, if it has one.
 pub fn owner(raw: isize) -> Option<isize> {
     unsafe { GetWindow(hwnd(raw), GW_OWNER) }
@@ -385,6 +420,50 @@ mod tests {
         assert_eq!(answers("Static", "pass-test-none", wait), None);
         assert_eq!(answers("Static", "pass-test-answers", Duration::from_secs(20)), Some(true));
         assert_eq!(answers("Static", "pass-test-hangs", wait), Some(false));
+    }
+
+    #[test]
+    fn only_another_process_of_the_same_program_is_ended() {
+        let wait = Duration::from_millis(500);
+        assert!(end_owner("Static", "pass-test-end-none", wait), "nothing to end");
+        // This process' own window: still here afterwards.
+        let _own = window_on_a_thread("pass-test-end-own", false);
+        assert!(!end_owner("Static", "pass-test-end-own", wait));
+
+        let path = |p: &str| Some(std::path::PathBuf::from(p));
+        assert!(same_file(path(r"C:\Apps\Pass.exe"), path(r"c:\apps\PASS.EXE")));
+        assert!(!same_file(path(r"C:\Apps\Pass.exe"), path(r"C:\Other\Pass.exe")));
+        assert!(!same_file(None, None), "a file nobody can name is never the same");
+    }
+
+    const FROZEN_COPY: &str = "pass-test-frozen-copy";
+
+    /// Not a check of its own: [`a_frozen_copy_of_this_program_is_ended`] starts it as the copy that hangs.
+    #[test]
+    #[ignore = "started by a_frozen_copy_of_this_program_is_ended"]
+    fn frozen_copy() {
+        let _stuck = window_on_a_thread(FROZEN_COPY, false);
+        thread::sleep(Duration::from_secs(60));
+    }
+
+    #[test]
+    fn a_frozen_copy_of_this_program_is_ended() {
+        let mut copy = std::process::Command::new(std::env::current_exe().unwrap())
+            .args(["--exact", "window::tests::frozen_copy", "--ignored"])
+            .stdout(std::process::Stdio::null())
+            .spawn()
+            .unwrap();
+        let answer = (0..200).find_map(|_| {
+            thread::sleep(Duration::from_millis(50));
+            answers("Static", FROZEN_COPY, Duration::from_millis(300))
+        });
+        let ended = end_owner("Static", FROZEN_COPY, Duration::from_secs(10));
+        let exited = copy.try_wait().unwrap().is_some();
+        let _ = copy.kill();
+        let _ = copy.wait();
+        assert_eq!(answer, Some(false), "the copy hangs");
+        assert!(ended && exited);
+        assert_eq!(answers("Static", FROZEN_COPY, Duration::from_millis(300)), None);
     }
 
     #[test]
