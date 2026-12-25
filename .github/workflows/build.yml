@@ -50,9 +50,9 @@ env:
   CORE_REPO: sensyble/PassybleCore
   # Core's main for version 0.2.0. It must be pushed to CORE_REPO
   # before this workflow runs, or the checkout fails.
-  CORE_REF: 41d1d4b0afd075187e3ac90e826ef07be561cfaf
+  CORE_REF: 9006b010c9988c64f419ae22b10c10235f6248dd
   EXTENSION_REPO: sensyble/PassybleExtension
-  EXTENSION_REF: fe588b4d2e383caa6f4cfa4f8a693d645896dafc
+  EXTENSION_REF: 20724f97cea20372d8c82f03e0cf87c2e8509cf7
   FIREFOX_REPO: sensyble/PassybleFirefox
   FIREFOX_REF: 8a00cbe8a6aeed850126500e21d64dc91ccf3d8d
   # Tools, as the release docs use them.
