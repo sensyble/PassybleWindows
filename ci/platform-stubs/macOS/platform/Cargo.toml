@@ -25,6 +25,10 @@ keyring = { version = "3", default-features = false }
 [target.'cfg(target_os = "macos")'.dependencies]
 # OSX_10_15: the data protection Keychain (kSecUseDataProtectionKeychain, keychain.rs).
 security-framework = { version = "3", features = ["OSX_10_15"] }
+# A plain SecItemAdd for the device key (keychain.rs): security-framework's own add falls back to an
+# update. Both are the versions security-framework already uses.
+security-framework-sys = { version = "2.17", features = ["OSX_10_15"] }
+core-foundation = "0.10"
 libc = "0.2"
 
 [dev-dependencies]
